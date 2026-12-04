@@ -1,0 +1,7 @@
+.vercel/
+.env*
+!.env.example
+sjtu-apikey.txt
+siyuan-ai-access-code.txt
+
+.vercel

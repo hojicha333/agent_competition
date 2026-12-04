@@ -4,12 +4,16 @@ import { planKey, planLabel, validatePlan } from './rule-schema.mjs';
 import { readPdf } from './pdf-reader.mjs';
 import { describeUnmatched, graduationScope, recommendationScope, reviewStudent } from './review.mjs';
 import { auditTermLabel, auditTermOptions, defaultAuditTerm, FULL_AUDIT, parseAuditTerm } from './terms.mjs';
+import { mountAssistant } from './assistant.mjs';
 
 const $ = id => document.getElementById(id);
 const mb = 1024 ** 2;
 const storageKey = 'siyuan-reviewed-plans-v1';
 const plans = new Map();
 const state = { busy: false, draft: null, records: [], result: null, deletePlanKey: null };
+let role = 'teacher';
+let teacherMode = 'recommendation';
+const assistant = mountAssistant({ getPlans: () => plans, getResult: () => state.result });
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
@@ -31,7 +35,7 @@ function updateControls() {
     'recordsInput', 'planInput', 'planYear', 'planMajor', 'planConfirmed', 'discardPlan',
   ];
   for (const id of controls) $(id).disabled = state.busy;
-  for (const control of document.querySelectorAll('#planPreview button, #planList button, #deletePlanForm button, [name="mode"]')) {
+  for (const control of document.querySelectorAll('#planPreview button, #planList button, #deletePlanForm button, [name="mode"], [data-role-mode]')) {
     control.disabled = state.busy;
   }
   $('term').disabled = state.busy || isGraduation();
@@ -42,28 +46,33 @@ function clearResult() {
   state.result = null;
   $('results').hidden = true;
   $('results').replaceChildren();
+  $('studentPath').hidden = true;
+  $('studentPath').replaceChildren();
   $('exportBtn').hidden = true;
   $('resultContext').textContent = '审查完成后可查看逐项依据。';
   status('auditStatus', '');
   status('exportStatus', '');
+  assistant.clearContext();
 }
 
 function updateMode() {
   const graduation = isGraduation();
   $('termField').hidden = graduation;
   $('modeHint').textContent = graduation ? graduationScope : recommendationScope;
-  $('runBtn').firstChild.textContent = graduation ? '运行毕业预审 ' : '运行推免学业审查 ';
+  $('runBtn').firstChild.textContent = role === 'student' ? '开始个人自查 ' : graduation ? '运行毕业预审 ' : '运行推免学业审查 ';
   clearResult();
   updateControls();
 }
 
 function refreshPlans() {
   $('planEmpty').hidden = plans.size > 0;
+  $('studentPlanState').textContent = plans.size ? `本机已导入 ${plans.size} 份培养方案。` : '自查前请导入对应的培养方案。';
   $('planList').hidden = !plans.size;
   $('planList').innerHTML = [...plans.entries()].map(([key, plan]) =>
     `<li><div><strong>${escape(planLabel(plan))}</strong><span class="hint">${escape(plan.source)}</span></div>
     <button class="text-button" type="button" data-plan-key="${escape(key)}" aria-label="删除${escape(planLabel(plan))}培养方案">删除</button></li>`
   ).join('');
+  assistant.refresh();
   updateControls();
 }
 
@@ -223,9 +232,68 @@ async function deletePlan(event) {
 function setRecords(files) {
   state.records = files;
   $('clearRecords').hidden = !files.length;
-  $('recordStatus').textContent = files.length ? files.map(file => file.name).join('、') : '支持教务导出的文字型 PDF，可选择多个文件。';
+  $('recordStatus').textContent = files.length ? files.map(file => file.name).join('、') : role === 'student'
+    ? '请选择仅含本人信息的文字型修业 PDF。' : '支持教务导出的文字型 PDF，可选择多个文件。';
   clearResult();
   updateControls();
+}
+
+function setRole(nextRole) {
+  if (state.busy || !['student', 'teacher'].includes(nextRole)) return;
+  if (role === 'teacher') teacherMode = $('auditForm').elements.mode.value;
+  role = nextRole;
+  const student = role === 'student';
+  document.body.dataset.role = role;
+  for (const button of document.querySelectorAll('[data-role-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.roleMode === role));
+  }
+  $('planSection').hidden = student;
+  $('studentPlanPrompt').hidden = !student;
+  $('auditModes').hidden = student;
+  $('recordsInput').multiple = !student;
+  $('auditForm').elements.mode.value = student ? 'graduation' : teacherMode;
+  $('workspaceTitle').textContent = student ? '我的学业与修读' : '学业审查工作台';
+  $('workspaceIntro').textContent = student ? '对照培养方案自查毕业要求，按建议学期整理还需确认的课程。'
+    : '按培养方案批量核查推免与毕业要求，逐条查看课程依据和待复核事项。';
+  $('workbenchLink').firstChild.textContent = student ? '开始个人自查 ' : '开始批量审查 ';
+  $('auditHeading').textContent = student ? '个人自查' : '学业审查';
+  $('auditIntro').textContent = student ? '根据本人修业记录和已导入的培养方案，查看剩余要求。'
+    : '按每名学生的入学年级和专业自动匹配方案。';
+  setRecords([]);
+  updateMode();
+  assistant.setRole(role);
+  try { sessionStorage.setItem('siyuan-workspace-role', role); } catch {}
+}
+
+const schemePreference = matchMedia('(prefers-color-scheme: dark)');
+function darkMode() {
+  return document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && schemePreference.matches);
+}
+function updateThemeLabel() {
+  const dark = darkMode();
+  $('themeLabel').textContent = dark ? '白天' : '夜间';
+  $('themeIcon').textContent = dark ? '☼' : '◐';
+  $('themeToggle').setAttribute('aria-label', dark ? '切换到白天模式' : '切换到黑夜模式');
+}
+$('themeToggle').addEventListener('click', () => {
+  const theme = darkMode() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('siyuan-theme', theme); } catch {}
+  updateThemeLabel();
+});
+schemePreference.addEventListener('change', updateThemeLabel);
+
+function renderStudentPath(student) {
+  const pending = student.mandatory.filter(c => !['已通过', '已通过/替代通过'].includes(c.state))
+    .sort((a, b) => a.schedule.localeCompare(b.schedule));
+  const modules = student.module_results.filter(m => m.status === '×');
+  $('studentPath').innerHTML = '<h3>接下来的修读核对</h3>'
+    + '<p class="hint">学期按培养方案建议进度排列，实际开课与先修条件请查教务系统。</p>'
+    + (pending.length ? table(['课程或计次项目', '建议学期', '学分', '目前状态'],
+      pending.map(c => [c.name, c.schedule, c.credits, c.state])) : '<p>没有发现未完成的应审课程或计次项目。</p>')
+    + (modules.length ? table(['学分模块', '待补学分', '待补门数'],
+      modules.map(m => [m.name, m.uncovered, m.stageCountGap || 0])) : '');
+  $('studentPath').hidden = false;
 }
 
 const isPass = student => student.stage === '毕业' || student.stage === '√';
@@ -251,6 +319,8 @@ function renderResult() {
     ${students.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">学生</th><th scope="col">采用方案</th><th scope="col">学业核查</th><th scope="col">主要依据或缺口</th><th scope="col">明细</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
   $('results').hidden = false;
   $('exportBtn').hidden = false;
+  if (role === 'student' && students.length === 1) renderStudentPath(students[0]);
+  assistant.refresh();
   $('resultsHeading').focus();
 }
 
@@ -297,8 +367,12 @@ async function runAudit(event) {
         parser.page(items, page, width);
       });
     }
+    const parsedStudents = parser.finish();
+    if (role === 'student' && parsedStudents.length + parser.skipped.length !== 1) {
+      throw new Error('学生端只接受包含一位学生的修业记录。批量文件请在老师端审查。');
+    }
     const usedPlans = new Map();
-    const students = parser.finish().map(student => {
+    const students = parsedStudents.map(student => {
       const key = planKey(student.cohort, student.major);
       const plan = plans.get(key);
       usedPlans.set(key, plan);
@@ -391,6 +465,15 @@ $('recordsInput').addEventListener('change', event => {
   setRecords(files);
 });
 $('clearRecords').addEventListener('click', () => setRecords([]));
+for (const button of document.querySelectorAll('[data-role-mode]')) {
+  button.addEventListener('click', () => {
+    if (button.dataset.roleMode !== role) setRole(button.dataset.roleMode);
+  });
+}
+$('managePlans').addEventListener('click', () => {
+  setRole('teacher');
+  $('choosePlan').focus();
+});
 for (const radio of document.querySelectorAll('[name="mode"]')) radio.addEventListener('change', updateMode);
 $('term').addEventListener('change', clearResult);
 $('auditForm').addEventListener('submit', runAudit);
@@ -403,5 +486,8 @@ $('exportBtn').addEventListener('click', exportWorkbook);
 
 for (const option of auditTermOptions()) if (option.value !== FULL_AUDIT) $('term').add(new Option(option.label, option.value));
 $('term').value = defaultAuditTerm();
-updateMode();
+let initialRole = 'teacher';
+try { if (sessionStorage.getItem('siyuan-workspace-role') === 'student') initialRole = 'student'; } catch {}
+setRole(initialRole);
+updateThemeLabel();
 loadPlans();

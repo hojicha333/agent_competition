@@ -1,0 +1,4 @@
+*.zip
+sjtu-apikey.txt
+siyuan-ai-access-code.txt
+.env*
