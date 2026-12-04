@@ -15,6 +15,8 @@
   --bad: #9a3829;
   --danger: #9a3829;
   --danger-soft: #faeae5;
+  --brand-blend: multiply;
+  --brand-filter: none;
   --serif: "Songti SC", "Noto Serif CJK SC", "STSong", SimSun, serif;
   font-family: "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
 }
@@ -25,12 +27,14 @@
     --paper: #1e201f; --white: #242724; --ink: #f0eee3; --muted: #b5bbaf; --line: #41473f;
     --accent: #aebeff; --accent-strong: #d2dcff; --action: #b3c2ff; --action-hover: #d2dcff;
     --action-ink: #161f3d; --tint: #2b344c; --soft: #2e312c; --bad: #ffb1a1; --danger-soft: #452f2a;
+    --brand-blend: screen; --brand-filter: invert(1) hue-rotate(180deg);
   }
 }
 :root[data-theme="dark"] {
   --paper: #1e201f; --white: #242724; --ink: #f0eee3; --muted: #b5bbaf; --line: #41473f;
   --accent: #aebeff; --accent-strong: #d2dcff; --action: #b3c2ff; --action-hover: #d2dcff;
   --action-ink: #161f3d; --tint: #2b344c; --soft: #2e312c; --bad: #ffb1a1; --danger-soft: #452f2a;
+  --brand-blend: screen; --brand-filter: invert(1) hue-rotate(180deg);
 }
 html { scroll-padding-top: 18px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -38,7 +42,19 @@ html { scroll-padding-top: 18px; }
 .topbar { background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--line); }
 .topbar-inner { min-height: 70px; }
 .brand { color: var(--ink); font-size: 20px; letter-spacing: .06em; gap: 9px; }
-.brand img { width: 34px; height: 34px; }
+.brand-mark, .hero-brand {
+  background-image: url("./brand.png");
+  background-repeat: no-repeat;
+  filter: var(--brand-filter);
+  mix-blend-mode: var(--brand-blend);
+}
+.brand-mark {
+  width: 38px;
+  aspect-ratio: 1;
+  flex: none;
+  background-size: 336% auto;
+  background-position: 13% center;
+}
 .role-nav { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); background: var(--white); }
 .role-nav button, .theme-button { background: transparent; border: 1px solid transparent; padding: 6px 13px; color: var(--muted); font-size: 13px; }
 .role-nav button[aria-pressed="true"] { color: var(--ink); background: var(--soft); border-color: var(--line); font-weight: 700; }
@@ -51,11 +67,12 @@ html { scroll-padding-top: 18px; }
 .eyebrow { color: var(--accent); font-family: ui-monospace, Consolas, var(--serif); font-size: 12px; letter-spacing: .13em; }
 h1 { font: 700 clamp(33px, 4.8vw, 67px)/1.18 var(--serif); letter-spacing: -.045em; margin: 11px 0 14px; }
 .hero-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 20px; }
-.hero-graphic { --grid: color-mix(in srgb, var(--accent) 16%, transparent); position: relative; isolation: isolate; width: min(36%, 430px); height: 219px; overflow: hidden; border: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 27px, var(--grid) 27px 28px), repeating-linear-gradient(0deg, transparent 0 27px, var(--grid) 27px 28px), var(--soft); }
-.hero-graphic i { position: absolute; width: 79%; height: 52%; border: 1px solid var(--accent); border-radius: 50%; top: 25%; left: 10%; opacity: .68; transform: rotate(-24deg); }
-.hero-graphic i:nth-child(2) { transform: rotate(25deg); }
-.hero-graphic i:nth-child(3) { transform: rotate(90deg); width: 53%; left: 24%; }
-.hero-graphic b { position: absolute; width: 10px; height: 10px; left: calc(50% - 5px); top: calc(50% - 5px); background: var(--accent); border-radius: 50%; }
+.hero-brand {
+  flex: 0 0 min(40%, 470px);
+  aspect-ratio: 3.25;
+  background-size: 119.5% auto;
+  background-position: 53% center;
+}
 .workspace-grid { display: grid; grid-template: "workflow assistant" auto "results assistant" 1fr / minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; padding-top: 23px; align-items: start; }
 .workflow { grid-area: workflow; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 body[data-role="student"] .workflow { grid-template-columns: 1fr; }
@@ -102,13 +119,15 @@ footer { padding: 19px 0 30px; }
   .shell { width: calc(100% - 34px); }
   .workspace-grid { grid-template: "workflow" auto "results" auto "assistant" auto / minmax(0, 1fr); }
   .intro { flex-direction: row; padding: 28px 0; min-height: auto; }
-  .hero-graphic { height: 150px; flex: 0 0 28%; }
+  .hero-brand { flex-basis: 36%; }
 }
 @media (max-width: 520px) {
   .topbar-inner { gap: 8px; min-height: 62px; }
   .brand { font-size: 16px; gap: 5px; }
-  .brand img { width: 25px; height: 25px; }
+  .brand-mark { width: 27px; }
   .role-nav button, .theme-button { padding-inline: 7px; }
-  .hero-graphic { display: none; }
+  .intro { flex-direction: column; align-items: stretch; gap: 16px; }
+  .intro > div:first-child { flex: auto; }
+  .hero-brand { flex: auto; width: min(85%, 300px); }
   footer { align-items: flex-start; }
 }
