@@ -26,6 +26,7 @@
         <button type="button" data-view="assistant" aria-current="page">AI 助手</button>
         <button type="button" data-view="plans">培养方案</button>
         <button type="button" data-view="audit" id="auditNav">学业审查</button>
+        <button type="button" data-view="schedule" id="scheduleNav" hidden>学期课表</button>
       </nav>
       <div class="sidebar-chats">
         <button class="button outline" type="button" id="newChat">＋ 新建对话</button>
@@ -78,6 +79,26 @@
         </div>
 
         <div class="work-page" id="auditView" hidden>
+          <section class="student-import" id="studentImportPanel" hidden aria-labelledby="studentImportHeading">
+            <div class="student-section-heading">
+              <div><h2 id="studentImportHeading">我的修读</h2><p id="studentImportState">导入修业记录和本学期课表，查看学分缺口和重修状态。</p></div>
+              <button class="button outline" type="button" id="chooseStudentImport">导入文件</button>
+            </div>
+            <input id="studentImportFile" type="file" accept=".json,application/json" hidden>
+            <p class="notice" id="studentImportStatus" role="status" hidden></p>
+            <details id="studentImportHelp"><summary>从 i.sjtu 导入</summary>
+              <ol>
+                <li><button class="text-button" type="button" id="downloadEdgeImport">下载 Edge 扩展</button>并解压。在 Edge 扩展管理打开开发人员模式，点「加载已解压的扩展」，选解压出的文件夹。</li>
+                <li>在 Edge 登录后打开<a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" target="_blank" rel="noopener noreferrer">修业记录</a>，点扩展的「读取当前教务页面」。</li>
+                <li>打开<a href="https://i.sjtu.edu.cn/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&amp;layout=default" target="_blank" rel="noopener noreferrer">个人课表</a>，选择学年和学期、查询、切换到「列表」，再读一次。其他学期也可以逐个读取。</li>
+                <li>点「导入思源智审」。如果在手机使用，可在电脑保存 JSON 文件，再到手机端选择「导入文件」。</li>
+              </ol>
+              <p class="hint">资料在当前网页内处理。关闭或刷新页面后需要重新导入。</p>
+            </details>
+            <button type="button" class="text-button" id="clearStudentImport" hidden>清空已导入资料</button>
+            <button type="button" class="text-button" id="openImportedSchedule" data-view="schedule" hidden>查看已导入课表</button>
+          </section>
+          <div id="studentOverview" hidden></div>
           <section class="card" aria-labelledby="auditHeading">
             <div class="card-heading"><div><h2 id="auditHeading">学业审查</h2><p id="auditIntro">按每名学生的入学年级和专业自动匹配方案。</p></div></div>
             <form id="auditForm" class="card-body">
@@ -87,7 +108,7 @@
               </fieldset>
               <p class="hint mode-hint" id="modeHint"></p>
               <label id="termField" for="term">截止学期末<select id="term"></select></label>
-              <div class="file-actions student-upload">
+              <div class="file-actions student-upload" id="pdfRecordOptions">
                 <button id="chooseRecords" type="button" class="button outline">选择修业记录 PDF</button>
                 <button type="button" id="clearRecords" class="text-button" hidden>清除文件</button>
                 <a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" id="studentPortal" target="_blank" rel="noopener noreferrer" hidden>打开 i.sjtu 修业情况 ↗</a>
@@ -100,7 +121,7 @@
             </form>
           </section>
 
-          <section class="card results" aria-labelledby="resultsHeading">
+          <section class="card results" id="resultsCard" aria-labelledby="resultsHeading">
             <div class="card-heading result-heading"><div><h2 id="resultsHeading" tabindex="-1">审查结果</h2><p id="resultContext">审查完成后可查看逐项依据。</p></div>
             <button id="exportBtn" type="button" class="button outline" hidden>导出 Excel</button></div>
             <div id="results" class="card-body" hidden></div>
@@ -112,6 +133,14 @@
             <a href="./demo/records.pdf" download="混合专业修业记录.pdf" id="teacherSample">批量示例修业记录</a>
             <span>结果供人工复核，正式资格以学校和学院认定为准。</span>
           </div>
+        </div>
+
+        <div class="work-page" id="scheduleView" hidden>
+          <div class="student-section-heading schedule-heading"><div><h2>已导入的学期</h2><p>按星期查看课程、节次和地点。</p></div>
+            <label for="studentScheduleTerm"><span class="visually-hidden">选择学期</span><select id="studentScheduleTerm" disabled></select></label>
+          </div>
+          <div id="studentScheduleBody"></div>
+          <button type="button" class="text-button" data-view="audit">回到个人自查 · 导入更多学期</button>
         </div>
 
         <section class="assistant-view" id="assistantView" aria-labelledby="workspaceTitle">

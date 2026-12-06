@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>思源智审 · 教务导入</title>
+<style>
+  :root { color-scheme: light dark; font: 14px/1.55 system-ui, sans-serif; }
+  body { width: 300px; padding: 16px; margin: 0; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  p { margin: 8px 0; }
+  button { border: 1px solid ButtonBorder; background: ButtonFace; color: ButtonText; font: inherit; border-radius: 8px; padding: 8px 11px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #capture { width: 100%; background: #23408a; color: white; border-color: transparent; }
+  .actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  #inventory { padding: 7px 9px; border: 1px solid ButtonBorder; border-radius: 8px; }
+</style>
+<h1>教务导入</h1>
+<button id="capture" type="button">读取当前教务页面</button>
+<p id="inventory"></p>
+<p id="status" role="status">请在 Edge 打开已登录的修业记录，或查出学期课表并切换到「列表」。</p>
+<div class="actions"><button id="send" disabled>导入思源智审</button><button id="save" disabled>保存导入文件</button><button id="clear" disabled>清空暂存</button></div>
+<script type="module" src="./popup.js"></script>
+</html>

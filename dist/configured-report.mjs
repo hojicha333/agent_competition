@@ -7,6 +7,7 @@ export function moduleColumns(students){
 export function flagColumns(students){const result=new Map();for(const s of students)for(const f of s.flag_results||[])result.set(normalize(f.name),{key:normalize(f.name),name:f.name});return [...result.values()];}
 export const studentModule=(s,column)=>(s.module_results||[]).find(m=>normalize(m.name)===column.key);
 export const studentFlag=(s,column)=>(s.flag_results||[]).find(f=>normalize(f.name)===column.key);
+const recordSource=s=>s.start_page?`${s.file} 第${s.start_page}-${s.end_page}页`:s.file;
 export function skippedScopeNote(data){
   return describeUnmatched(data.skipped_students||[])||null;
 }
@@ -22,8 +23,8 @@ export function configuredWorkbookRows(data,sortStudents){
     const majorRule=selection?.majors.find(m=>m.major===s.major);
     const checks=phaseCourseChecks(s,data.term);
     const applied=batch?[planLabel(s.rule_meta),s.rule_meta.source]:[majorRule?`${label} / ${majorRule.name} v${majorRule.version}`:label,version];
-    summary.push([s.name,s.sid,s.major,s.stage,...courseCheckValues(s,data.term),...modules.map(col=>{const m=studentModule(s,col);return m?m.status==='×'?'×':'√':'不适用';}),...flags.map(col=>{const f=studentFlag(s,col);return f?f.ok?'√':String(f.value):'不适用';}),s.elective_issues.length?'×':'√',...modules.flatMap(col=>{const m=studentModule(s,col);return m?[m.credited,m.uncovered]:[null,null];}),...(!final?[checks.previous_issues.join('\n')||'无',checks.current_issues.join('\n')||'无']:[]),s.required_issues.join('\n')||'无',s.elective_issues.join('\n')||'无',s.outcome_reason,...applied,s.notes.join('\n'),`${s.file} 第${s.start_page}-${s.end_page}页`]);
-    for(const c of s.mandatory)courses.push([s.name,s.sid,s.major,c.category,c.code,c.name,c.credits,c.schedule,c.state,c.evidence,c.page?`${s.file} 第${c.page}页`:'无课程记录']);
+    summary.push([s.name,s.sid,s.major,s.stage,...courseCheckValues(s,data.term),...modules.map(col=>{const m=studentModule(s,col);return m?m.status==='×'?'×':'√':'不适用';}),...flags.map(col=>{const f=studentFlag(s,col);return f?f.ok?'√':String(f.value):'不适用';}),s.elective_issues.length?'×':'√',...modules.flatMap(col=>{const m=studentModule(s,col);return m?[m.credited,m.uncovered]:[null,null];}),...(!final?[checks.previous_issues.join('\n')||'无',checks.current_issues.join('\n')||'无']:[]),s.required_issues.join('\n')||'无',s.elective_issues.join('\n')||'无',s.outcome_reason,...applied,s.notes.join('\n'),recordSource(s)]);
+    for(const c of s.mandatory)courses.push([s.name,s.sid,s.major,c.category,c.code,c.name,c.credits,c.schedule,c.state,c.evidence,c.page?`${s.file} 第${c.page}页`:s.start_page?'无课程记录':s.file]);
     const seen=new Set();
     for(const m of s.module_results){
       credits.push([s.name,s.sid,s.major,m.name,m.required,m.credited,m.waived,m.inprogress,m.uncovered,[m.minimum_courses?`至少${m.minimum_courses}门`:null,...m.children.map(c=>`${c.name}至少${c.required}学分${c.minimum_courses?'、'+c.minimum_courses+'门':''}`)].filter(Boolean).join('；'),m.status,m.page?`${s.file} 第${m.page}页`:'缺模块记录']);
@@ -51,7 +52,7 @@ export function configuredWorkbookRows(data,sortStudents){
   }
   const unmatched=skippedScopeNote(data);
   if(unmatched)rules.push(['未匹配及跳过说明',unmatched,'本次修业记录与培养方案']);
-  const skippedRows=sortStudents(data.skipped_students||[]).map(s=>[s.name,s.sid,s.cohort||'未识别',s.major,s.cohort?'未导入该年级与专业的方案':'未识别入学年级',`${s.file} 第${s.start_page}-${s.end_page}页`]);
+  const skippedRows=sortStudents(data.skipped_students||[]).map(s=>[s.name,s.sid,s.cohort||'未识别',s.major,s.cohort?'未导入该年级与专业的方案':'未识别入学年级',recordSource(s)]);
   return [
     {name:'审查汇总',title:`${recommendation?'推免学业审查':'毕业预审'}　${label}　${final?'本科全部要求':data.term}`,rows:summary,widths:[12,19,25,16,...(final?[14]:[27,29]),...modules.map(()=>16),...flags.map(()=>16),22,...modules.flatMap(()=>[20,20]),...(!final?[82,82]:[]),82,82,95,32,batch?43:16,76,50]},
     {name:'课程审查明细',title:'按所选规则核对课程',rows:courses,widths:[12,19,25,30,25,58,12,24,28,95,55]},

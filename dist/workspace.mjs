@@ -1,6 +1,6 @@
 export function mountWorkspace() {
   const $ = id => document.getElementById(id);
-  const panels = { assistant: $('assistantView'), plans: $('plansView'), audit: $('auditView') };
+  const panels = { assistant: $('assistantView'), plans: $('plansView'), audit: $('auditView'), schedule: $('scheduleView') };
   const heading = $('workspaceTitle');
   const sidebar = $('sidebar');
   const menu = $('openSidebar');
@@ -29,7 +29,7 @@ export function mountWorkspace() {
   }
 
   function updateHeading() {
-    const titles = { assistant: 'AI 助手', plans: '培养方案', audit: role === 'student' ? '个人自查' : '学业审查' };
+    const titles = { assistant: 'AI 助手', plans: '培养方案', audit: role === 'student' ? '个人自查' : '学业审查', schedule: '学期课表' };
     heading.textContent = titles[view];
     $('auditNav').textContent = titles.audit;
   }
@@ -78,5 +78,13 @@ export function mountWorkspace() {
     button.addEventListener('click', () => button.closest('dialog').close());
   }
   setDrawer(false);
-  return { openAssistant: () => openView('assistant'), setRole(value) { role = value; updateHeading(); } };
+  return {
+    openAssistant: () => openView('assistant'), openAudit: () => openView('audit'),
+    setRole(value) {
+      role = value;
+      $('scheduleNav').hidden = role !== 'student';
+      if (role !== 'student' && view === 'schedule') openView('audit');
+      updateHeading();
+    },
+  };
 }

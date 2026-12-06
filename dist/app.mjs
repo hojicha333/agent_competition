@@ -6,12 +6,14 @@ import { describeUnmatched, graduationScope, recommendationScope, reviewStudent 
 import { auditTermLabel, auditTermOptions, defaultAuditTerm, FULL_AUDIT, parseAuditTerm } from './terms.mjs';
 import { mountAssistant } from './assistant.mjs';
 import { mountWorkspace } from './workspace.mjs';
+import { STUDENT_IMPORT_LIMIT, mergeStudentImports, parseStudentImport, reconcileSchedule } from './student-import.mjs';
+import { renderStudentOverview, renderStudentSchedule } from './student-view.mjs';
 
 const $ = id => document.getElementById(id);
 const mb = 1024 ** 2;
 const storageKey = 'siyuan-reviewed-plans-v1';
 const plans = new Map();
-const state = { busy: false, draft: null, records: [], result: null, deletePlanKey: null };
+const state = { busy: false, draft: null, records: [], result: null, deletePlanKey: null, web: null };
 let role = 'teacher';
 let teacherMode = 'recommendation';
 const workspace = mountWorkspace();
@@ -34,6 +36,7 @@ function isGraduation() {
 function updateControls() {
   const controls = [
     'choosePlan', 'chooseRecords', 'clearRecords',
+    'chooseStudentImport', 'clearStudentImport',
     'recordsInput', 'planInput', 'planYear', 'planMajor', 'planConfirmed', 'discardPlan',
   ];
   for (const id of controls) $(id).disabled = state.busy;
@@ -41,11 +44,12 @@ function updateControls() {
     control.disabled = state.busy;
   }
   $('term').disabled = state.busy || isGraduation();
-  $('runBtn').disabled = state.busy || !plans.size || !state.records.length;
+  $('runBtn').disabled = state.busy || !plans.size || (!state.records.length && !(role === 'student' && state.web?.record));
 }
 
 function clearResult() {
   state.result = null;
+  $('resultsCard').hidden = role === 'student' && !!state.web?.record;
   $('results').hidden = true;
   $('results').replaceChildren();
   $('studentPath').hidden = true;
@@ -240,6 +244,43 @@ function setRecords(files) {
   updateControls();
 }
 
+function refreshStudentImport() {
+  const web = state.web;
+  const student = role === 'student';
+  $('studentImportPanel').hidden = !student;
+  $('clearStudentImport').hidden = !web;
+  $('openImportedSchedule').hidden = !web?.schedules.size;
+  $('pdfRecordOptions').hidden = student && !!web?.record;
+  if (student && web?.record) {
+    $('recordStatus').textContent = web.schedules.has(defaultAuditTerm()) ? '将按 i.sjtu 修业记录和本学期课表自查。' : '将按 i.sjtu 修业记录自查。';
+  } else if (!state.records.length) {
+    $('recordStatus').textContent = student ? '也可以选择仅含本人信息的文字型修业 PDF。' : '支持教务导出的文字型 PDF，可选择多个文件。';
+  }
+  $('studentImportState').textContent = web ? `${web.record ? '已导入修业记录' : '待导入修业记录'} · ${web.schedules.size} 个学期课表`
+    : '导入修业记录和本学期课表，查看学分缺口和重修状态。';
+  if (student) {
+    $('auditHeading').textContent = web?.record ? '按培养方案自查' : '个人自查';
+    $('auditIntro').textContent = web?.record ? '导入对应年级和专业的培养方案后，可以核对课程、模块和专项要求。'
+      : '根据本人修业记录和已导入的培养方案，查看剩余要求。';
+  }
+  renderStudentOverview(student ? web : null);
+  renderStudentSchedule(student ? web : null, $('studentScheduleTerm').value);
+  updateControls();
+}
+
+function importStudent(payload) {
+  if (state.busy) throw new Error('请等待当前审查完成再导入。');
+  const incoming = parseStudentImport(payload);
+  state.web = mergeStudentImports(state.web, incoming);
+  if (role !== 'student') setRole('student');
+  else if (state.web.record) setRecords([]);
+  else clearResult();
+  refreshStudentImport();
+  workspace.openAudit();
+  $('studentImportHelp').open = false;
+  status('studentImportStatus', '已导入个人修读资料。');
+}
+
 function setRole(nextRole) {
   if (state.busy || !['student', 'teacher'].includes(nextRole)) return;
   if (role === 'teacher') teacherMode = $('auditForm').elements.mode.value;
@@ -261,6 +302,7 @@ function setRole(nextRole) {
     : '按每名学生的入学年级和专业自动匹配方案。';
   setRecords([]);
   updateMode();
+  refreshStudentImport();
   assistant.setRole(role);
   try { sessionStorage.setItem('siyuan-workspace-role', role); } catch {}
 }
@@ -318,6 +360,7 @@ function renderResult() {
   $('results').innerHTML = `<p><strong>${summary}</strong></p>${unmatched ? `<p class="notice">${escape(unmatched)}</p>` : ''}
     ${students.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">学生</th><th scope="col">采用方案</th><th scope="col">学业核查</th><th scope="col">主要依据或缺口</th><th scope="col">明细</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
   $('results').hidden = false;
+  $('resultsCard').hidden = false;
   $('exportBtn').hidden = false;
   if (role === 'student' && students.length === 1) renderStudentPath(students[0]);
   assistant.refresh();
@@ -339,7 +382,8 @@ function showDetail(index) {
   const flags = (student.flag_results || []).map(flag => [flag.name, flag.value, flag.ok ? '达到要求' : '待复核']);
   const pending = plan.notes.filter(note => note.decision === 'pending').length;
   $('detailTitle').textContent = student.name + ' · 审查明细';
-  $('detailMeta').textContent = `${planLabel(plan)} · ${plan.source}｜${student.file} · 第 ${student.start_page}–${student.end_page} 页`;
+  $('detailMeta').textContent = `${planLabel(plan)} · ${plan.source}｜${student.file}`
+    + (student.start_page ? ` · 第 ${student.start_page}–${student.end_page} 页` : '');
   $('detailBody').innerHTML = `<p class="notice${isPass(student) ? '' : ' error'}">${escape(student.outcome_reason)}</p>`
     + (courses.length ? `<h3>课程与计次</h3>${table(['项目', '状态', '依据', '页码'], courses)}` : '')
     + (modules.length ? `<h3>模块学分</h3>${table(['模块', '要求', '已获', '缺口', '欠修门数', '状态', '修业页码'], modules)}` : '')
@@ -350,26 +394,41 @@ function showDetail(index) {
 
 async function runAudit(event) {
   event.preventDefault();
-  if (!plans.size || !state.records.length || state.busy) return;
+  const web = role === 'student' && state.web?.record ? state.web : null;
+  if (!plans.size || (!state.records.length && !web) || state.busy) return;
   const mode = isGraduation() ? 'graduation' : 'recommendation';
   const term = mode === 'graduation' ? FULL_AUDIT : $('term').value;
   const cutoff = parseAuditTerm(term);
-  const sources = state.records.map(file => file.name);
+  const sources = web ? [web.record.file] : state.records.map(file => file.name);
   clearResult();
   state.busy = true;
   updateControls();
   try {
-    const parser = new StudentParser({ matchMajor: (major, cohort) => plans.get(planKey(cohort, major))?.major });
-    for (const file of state.records) {
-      parser.startFile(file.name);
-      await readPdf(file, (items, page, width, total) => {
-        status('auditStatus', `正在读取 ${file.name} · 第 ${page} / ${total} 页`);
-        parser.page(items, page, width);
-      });
-    }
-    const parsedStudents = parser.finish();
-    if (role === 'student' && parsedStudents.length + parser.skipped.length !== 1) {
-      throw new Error('学生端只接受包含一位学生的修业记录。批量文件请在老师端审查。');
+    let parsedStudents, skipped;
+    if (web) {
+      const { record } = reconcileSchedule(web.record, web.schedules.get(defaultAuditTerm()));
+      const matched = plans.has(planKey(record.cohort, record.major));
+      parsedStudents = matched ? [record] : [];
+      skipped = matched ? [] : [record];
+    } else {
+      const parser = new StudentParser({ matchMajor: (major, cohort) => plans.get(planKey(cohort, major))?.major });
+      for (const file of state.records) {
+        parser.startFile(file.name);
+        await readPdf(file, (items, page, width, total) => {
+          status('auditStatus', `正在读取 ${file.name} · 第 ${page} / ${total} 页`);
+          parser.page(items, page, width);
+        });
+      }
+      parsedStudents = parser.finish();
+      skipped = [...new Map(parser.skipped.map(student => [student.sid, student])).values()];
+      if (role === 'student' && parsedStudents.length + parser.skipped.length !== 1) {
+        throw new Error('学生端只接受包含一位学生的修业记录。批量文件请在老师端审查。');
+      }
+      const timetable = role === 'student' && state.web?.schedules.get(defaultAuditTerm());
+      if (timetable && parsedStudents.length) {
+        if (state.web.sid !== parsedStudents[0].sid) throw new Error('修业 PDF 与已导入课表的学号不同。请清空课表后重试。');
+        parsedStudents = [reconcileSchedule(parsedStudents[0], timetable).record];
+      }
     }
     const usedPlans = new Map();
     const students = parsedStudents.map(student => {
@@ -378,7 +437,6 @@ async function runAudit(event) {
       usedPlans.set(key, plan);
       return reviewStudent(student, plan, cutoff);
     });
-    const skipped = [...new Map(parser.skipped.map(student => [student.sid, student])).values()];
     state.result = {
       mode, term, students, skipped_students: skipped, sources, applied_plans: [...usedPlans.values()],
     };
@@ -465,6 +523,41 @@ $('recordsInput').addEventListener('change', event => {
   setRecords(files);
 });
 $('clearRecords').addEventListener('click', () => setRecords([]));
+$('chooseStudentImport').addEventListener('click', () => $('studentImportFile').click());
+$('studentImportFile').addEventListener('change', async event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > STUDENT_IMPORT_LIMIT) throw new Error('导入文件应在 2 MB 以内。');
+    importStudent(await file.text());
+  } catch (error) { status('studentImportStatus', error.message, true); }
+});
+$('clearStudentImport').addEventListener('click', () => {
+  state.web = null;
+  clearResult();
+  refreshStudentImport();
+  status('studentImportStatus', '已清空当前导入。');
+});
+$('studentScheduleTerm').addEventListener('change', event => renderStudentSchedule(state.web, event.target.value));
+$('downloadEdgeImport').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const names = ['manifest.json', 'popup.html', 'popup.js', 'extract.js'];
+    const [files, { saveFile }] = await Promise.all([
+      Promise.all(names.map(async name => {
+        const response = await fetch('./edge-extension/' + name);
+        if (!response.ok) throw new Error('扩展文件暂不可用，请稍后重试。');
+        return response.text();
+      })), import('./download.mjs'), loadZip(),
+    ]);
+    const zip = new window.JSZip();
+    names.forEach((name, i) => zip.file(name, files[i]));
+    await saveFile(await zip.generateAsync({ type: 'uint8array' }), '思源智审-Edge扩展.zip', 'application/zip');
+  } catch (error) { status('studentImportStatus', error.message, true); }
+  finally { button.disabled = false; }
+});
 for (const button of document.querySelectorAll('[data-role-mode]')) {
   button.addEventListener('click', () => {
     if (button.dataset.roleMode !== role) setRole(button.dataset.roleMode);
@@ -487,3 +580,17 @@ try { if (sessionStorage.getItem('siyuan-workspace-role') === 'student') initial
 setRole(initialRole);
 updateThemeLabel();
 loadPlans();
+
+if (location.hash === '#student-import') {
+  document.documentElement.dataset.studentImport = 'ready';
+  window.addEventListener('siyuan:student-import', event => {
+    try {
+      importStudent(event.detail);
+      history.replaceState(null, '', location.pathname + location.search);
+      document.documentElement.dataset.studentImport = 'accepted';
+    } catch (error) {
+      document.documentElement.dataset.studentImport = 'rejected';
+      status('studentImportStatus', error.message, true);
+    }
+  }, { once: true });
+}
