@@ -82,19 +82,15 @@
           <section class="student-import" id="studentImportPanel" hidden aria-labelledby="studentImportHeading">
             <div class="student-section-heading">
               <div><h2 id="studentImportHeading">我的修读</h2><p id="studentImportState">导入修业记录和本学期课表，查看学分缺口和重修状态。</p></div>
-              <button class="button primary" type="button" id="openPortalPaste">导入 i.sjtu</button>
+              <button class="button primary" type="button" id="openEdgeImport">Edge 扩展导入</button>
             </div>
             <input id="studentImportFile" type="file" accept=".json,application/json" hidden>
             <p class="notice" id="studentImportStatus" role="status" hidden></p>
             <details id="studentImportHelp"><summary>其他导入方式</summary>
-              <p><button class="text-button" type="button" id="chooseStudentImport">导入 JSON 文件</button></p>
-              <ol>
-                <li><button class="text-button" type="button" id="downloadEdgeImport">下载 Edge 扩展</button>并解压。在 Edge 扩展管理打开开发人员模式，点「加载已解压的扩展」，选解压出的文件夹。</li>
-                <li>在 Edge 登录后打开<a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" target="_blank" rel="noopener noreferrer">修业记录</a>，点扩展的「读取当前教务页面」。</li>
-                <li>打开<a href="https://i.sjtu.edu.cn/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&amp;layout=default" target="_blank" rel="noopener noreferrer">个人课表</a>，选择学年和学期、查询、切换到「列表」，再读一次。其他学期也可以逐个读取。</li>
-                <li>点「导入思源智审」。如果在手机使用，可在电脑保存 JSON 文件，再到手机端选择「导入文件」。</li>
-              </ol>
-              <p class="hint">资料在当前网页内处理。关闭或刷新页面后需要重新导入。</p>
+              <div class="student-import-options">
+                <button class="text-button" type="button" id="openPortalPaste">复制粘贴导入</button>
+                <button class="text-button" type="button" id="chooseStudentImport">导入 JSON 文件</button>
+              </div>
             </details>
             <button type="button" class="text-button" id="clearStudentImport" hidden>清空已导入资料</button>
             <button type="button" class="text-button" id="openImportedSchedule" data-view="schedule" hidden>查看已导入课表</button>
@@ -173,8 +169,22 @@
       </main>
     </div>
   </div>
-  <dialog class="portal-paste-dialog" id="portalPasteDialog" aria-labelledby="portalPasteTitle">
-    <div class="dialog-top"><h2 id="portalPasteTitle">导入 i.sjtu</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭导入窗口">×</button></div>
+  <dialog class="student-import-dialog" id="edgeImportDialog" aria-labelledby="edgeImportTitle">
+    <div class="dialog-top"><h2 id="edgeImportTitle">Edge 扩展导入</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭扩展导入窗口">×</button></div>
+    <div class="dialog-body">
+      <ol class="edge-import-steps">
+        <li>首次使用时，下载扩展并解压。在桌面版 Edge 的扩展管理页开启「开发人员模式」，点击「加载已解压的扩展」，选中解压后的文件夹。</li>
+        <li>登录 i.sjtu 后打开<a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" target="_blank" rel="noopener noreferrer">修业记录</a>，在扩展里点击「读取当前教务页面」。</li>
+        <li>打开<a href="https://i.sjtu.edu.cn/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&amp;layout=default" target="_blank" rel="noopener noreferrer">个人课表</a>，选定学期并查询，切换到「列表」，用扩展再读一次。可逐个读取多个学期。</li>
+        <li>在扩展里点击「导入思源智审」。在手机上可通过「其他导入方式」导入扩展保存的 JSON 文件。</li>
+      </ol>
+      <p class="hint">资料在浏览器内处理。关闭或刷新页面后需要重新导入。</p>
+      <p class="notice" id="edgeImportStatus" role="status" hidden></p>
+      <div class="dialog-actions"><button class="button primary" type="button" id="downloadEdgeImport">下载 Edge 扩展</button></div>
+    </div>
+  </dialog>
+  <dialog class="student-import-dialog" id="portalPasteDialog" aria-labelledby="portalPasteTitle">
+    <div class="dialog-top"><h2 id="portalPasteTitle">复制粘贴导入</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭导入窗口">×</button></div>
     <div class="dialog-body">
       <p>在教务页加载出数据后，全选并复制网页，再回到这里粘贴。</p>
       <div class="portal-paste-sources">

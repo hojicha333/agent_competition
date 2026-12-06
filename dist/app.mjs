@@ -39,7 +39,7 @@ function isGraduation() {
 function updateControls() {
   const controls = [
     'choosePlan', 'chooseRecords', 'clearRecords',
-    'chooseStudentImport', 'clearStudentImport', 'openPortalPaste',
+    'chooseStudentImport', 'clearStudentImport', 'openEdgeImport', 'openPortalPaste',
     'recordsInput', 'planInput', 'planYear', 'planMajor', 'planConfirmed', 'discardPlan',
   ];
   for (const id of controls) $(id).disabled = state.busy;
@@ -528,6 +528,10 @@ $('recordsInput').addEventListener('change', event => {
   setRecords(files);
 });
 $('clearRecords').addEventListener('click', () => setRecords([]));
+$('openEdgeImport').addEventListener('click', () => {
+  status('edgeImportStatus', '');
+  $('edgeImportDialog').showModal();
+});
 $('openPortalPaste').addEventListener('click', () => {
   status('portalPasteStatus', '');
   $('portalPasteArea').value = '';
@@ -565,6 +569,7 @@ $('studentScheduleTerm').addEventListener('change', event => renderStudentSchedu
 $('downloadEdgeImport').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
+  status('edgeImportStatus', '');
   try {
     const names = ['manifest.json', 'popup.html', 'popup.js', 'extract.js'];
     const [files, { saveFile }] = await Promise.all([
@@ -577,7 +582,7 @@ $('downloadEdgeImport').addEventListener('click', async event => {
     const zip = new window.JSZip();
     names.forEach((name, i) => zip.file(name, files[i]));
     await saveFile(await zip.generateAsync({ type: 'uint8array' }), '思源智审-Edge扩展.zip', 'application/zip');
-  } catch (error) { status('studentImportStatus', error.message, true); }
+  } catch (error) { status('edgeImportStatus', error.message, true); }
   finally { button.disabled = false; }
 });
 for (const button of document.querySelectorAll('[data-role-mode]')) {

@@ -61,7 +61,7 @@ export function renderStudentSchedule(data, preferred) {
   const container = $('studentScheduleBody');
   const schedule = data?.schedules.get(selector.value);
   if (!schedule) {
-    container.innerHTML = '<p class="schedule-empty">还没有导入课表。打开 i.sjtu「个人课表查询」，选定学期并切换到「列表」，再把网页复制到个人自查的导入窗口。</p>';
+    container.innerHTML = '<p class="schedule-empty">还没有导入课表。可在「个人自查」通过 Edge 扩展读取 i.sjtu 的课表列表。</p>';
     return;
   }
   const match = reconcileSchedule(data.record, schedule).courses;

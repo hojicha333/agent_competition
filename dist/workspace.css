@@ -180,10 +180,12 @@ dialog { background: var(--white); border-radius: 4px; }
 .student-section-heading h2 { margin-bottom: 3px; }
 .student-section-heading p, .student-summary p { font-size: 13px; color: var(--muted); }
 .student-import details, .student-import .notice { margin-top: 10px; }
-.student-import ol { padding-inline-start: 24px; line-height: 1.8; }
-.student-import a { margin-inline: .2em; }
-.portal-paste-dialog { width: min(510px, calc(100% - 28px)); border-radius: 12px; }
-.portal-paste-dialog .dialog-body > * + * { margin-top: 12px; }
+.student-import-options { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.student-import-dialog { width: min(510px, calc(100% - 28px)); border-radius: 12px; }
+.student-import-dialog .dialog-body > * + * { margin-top: 12px; }
+.edge-import-steps { margin: 0; padding-inline-start: 24px; line-height: 1.65; }
+.edge-import-steps li + li { margin-top: 8px; }
+.edge-import-steps a { margin-inline: .2em; }
 .portal-paste-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .portal-paste-sources a { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
 .portal-paste-sources a:hover { background: var(--tint); }
