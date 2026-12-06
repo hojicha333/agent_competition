@@ -18,7 +18,9 @@ const state = { busy: false, draft: null, records: [], result: null, deletePlanK
 let role = 'teacher';
 let teacherMode = 'recommendation';
 const workspace = mountWorkspace();
-const assistant = mountAssistant({ getPlans: () => plans, getResult: () => state.result, openAssistant: workspace.openAssistant });
+const assistant = mountAssistant({
+  getPlans: () => plans, getResult: () => state.result, getStudentImport: () => state.web, openAssistant: workspace.openAssistant,
+});
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);

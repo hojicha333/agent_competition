@@ -1,6 +1,6 @@
 import { normalize } from './rule-schema.mjs';
 import { auditTermLabel, defaultAuditTerm, parseAuditTerm, compareAuditTerms } from './terms.mjs';
-import { reconcileSchedule } from './student-import.mjs';
+import { creditGap, currentStudy, reconcileSchedule } from './student-import.mjs';
 
 const $ = id => document.getElementById(id);
 const html = value => String(value ?? '').replace(/[&<>"']/g, key => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[key]);
@@ -20,7 +20,7 @@ function progressCards(record) {
     const complete = rows.every(row => row.mark === '√');
     const lines = rows.map(row => {
       const credits = row.earned + row.waived;
-      const gap = units(Math.max(0, row.required - credits));
+      const gap = creditGap(row);
       const label = row.group && row.group !== title ? row.group : '学分';
       const status = row.mark === '√' ? '已达标' : gap ? `还差 ${gap} 学分` : '待核对';
       return `<li><div class="credit-line"><strong>${html(label)}</strong><span>${html(status)}</span></div>
@@ -32,25 +32,13 @@ function progressCards(record) {
   return { total: modules.size, achieved, cards };
 }
 
-function pendedCourses(data, current, comparison) {
-  const original = data.record.sections.flatMap(section => section.courses).filter(course => course.remark.includes('在修') && `${course.year}-${course.semester}` === current);
-  const pending = new Map(original.map(course => [normalize(course.name), { name: course.name, state: '在修', note: '修业记录' }]));
-  for (const [name, details] of comparison.courses) {
-    if (details.state === '已有当期成绩') { pending.delete(name); continue; }
-    pending.set(name, { ...details, name: data.schedules.get(current).meetings.find(meeting => normalize(meeting.name) === name)?.name || name });
-  }
-  return [...pending.values()];
-}
-
 export function renderStudentOverview(data) {
   const wrap = $('studentOverview');
   wrap.hidden = !data?.record;
   if (!data?.record) { wrap.replaceChildren(); return; }
-  const current = defaultAuditTerm();
-  const hasSchedule = data.schedules.has(current);
-  const comparison = reconcileSchedule(data.record, data.schedules.get(current));
+  const study = currentStudy(data);
   const progress = progressCards(data.record);
-  const pending = pendedCourses(data, current, comparison);
+  const pending = study.courses;
   const flags = Object.entries(data.record.flags).map(([name, state]) => `<li class="${state === '√' ? 'credit-badge' : 'flag-pending'}"><span aria-hidden="true">${state === '√' ? '✓' : '○'}</span> ${html(name)}<span class="visually-hidden">${state === '√' ? '已达成' : '待核对'}</span></li>`).join('');
   wrap.innerHTML = `<section class="student-summary">
     <div><p class="student-meta">${html(data.record.cohort)} 级 · ${html(data.record.major)}</p><h2>学分进度</h2>
@@ -59,7 +47,7 @@ export function renderStudentOverview(data) {
   </section>
   <div class="credit-grid">${progress.cards.join('')}</div>
   ${flags ? `<section class="student-subsection"><h2>专项达成</h2><ul class="student-flags">${flags}</ul></section>` : ''}
-  <section class="student-subsection current-study"><div class="student-section-heading"><div><h2>本学期在修</h2><p>${html(auditTermLabel(current))} · ${hasSchedule ? `已对照课表，补充 ${comparison.supplements} 门` : '目前根据修业记录，建议再导入本学期课表'}</p></div></div>
+  <section class="student-subsection current-study"><div class="student-section-heading"><div><h2>本学期在修</h2><p>${html(auditTermLabel(study.term))} · ${study.hasSchedule ? `已对照课表，补充 ${study.supplements} 门` : '目前根据修业记录，建议再导入本学期课表'}</p></div></div>
     ${pending.length ? `<ul>${pending.map(item => `<li><div><strong>${html(item.name)}</strong>${item.note ? `<p>${html(item.note)}</p>` : ''}</div><span class="study-state${item.state === '重修在修' ? ' study-retake' : ''}">${html(item.state)}</span></li>`).join('')}</ul>` : '<p class="hint">当前没有识别到在修课程。</p>'}</section>`;
 }
 
@@ -73,7 +61,7 @@ export function renderStudentSchedule(data, preferred) {
   const container = $('studentScheduleBody');
   const schedule = data?.schedules.get(selector.value);
   if (!schedule) {
-    container.innerHTML = '<p class="schedule-empty">还没有导入课表。打开 i.sjtu「个人课表查询」，选定学期、查询并切换到「列表」，然后用扩展读取。</p>';
+    container.innerHTML = '<p class="schedule-empty">还没有导入课表。打开 i.sjtu「个人课表查询」，选定学期并切换到「列表」，再把网页复制到个人自查的导入窗口。</p>';
     return;
   }
   const match = reconcileSchedule(data.record, schedule).courses;

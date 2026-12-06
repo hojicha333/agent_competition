@@ -1,5 +1,6 @@
-import { planLabel } from './rule-schema.mjs';
+import { planKey, planLabel } from './rule-schema.mjs';
 import { renderAnswer } from './answer-markdown.mjs';
+import { hasStudentEvidence, studentEvidence } from './student-evidence.mjs';
 
 const $ = id => document.getElementById(id);
 const privatePattern = /\d{8,}|\b1[3-9](?:[ -]?\d){9}\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
@@ -7,7 +8,6 @@ const ideas = {
   student: ['我还有哪些毕业要求没完成？', '哪些未完成的必修最值得先核对？', '在修课程会计入毕业审查吗？'],
   teacher: ['这批结果有哪些事项需要人工复核？', '推免审查如何处理截止后重修？', '系统怎么匹配培养方案？'],
 };
-const passed = new Set(['已通过', '已通过/替代通过']);
 
 function tokens(text) {
   return new Set([
@@ -31,22 +31,10 @@ function evidenceFor(plan, question) {
     .map(({ page, text }) => ({ source: planLabel(plan) + (page ? ' · PDF 第 ' + page + ' 页' : ''), text: text.slice(0, 280) }));
 }
 
-function reviewEvidence(result, role, selectedPlan) {
+function reviewEvidence(result, selectedPlan) {
   const students = selectedPlan
     ? result.students.filter(s => s.rule_meta.cohort_year === selectedPlan.cohort_year && s.rule_meta.major === selectedPlan.major)
     : result.students;
-  if (role === 'student') {
-    const student = students[0];
-    if (!student) return [];
-    const pending = student.mandatory.filter(item => !passed.has(item.state));
-    return [
-      { source: '本次个人核查（匿名）', text: '剩余应核对课程或计次项目 ' + pending.length + ' 项。'
-        + pending.slice(0, 18).map(c => c.name + '（' + c.code + '），' + c.state + '，建议学期 ' + c.schedule).join('；').slice(0, 920) },
-      { source: '本次学分核查（匿名）', text: student.module_results.filter(m => m.status === '×')
-        .slice(0, 9).map(m => m.name + '还差 ' + m.uncovered + ' 学分 / ' + (m.stageCountGap || 0) + ' 门')
-        .join('；').slice(0, 570) || '未发现模块缺口。其他项目请查阅核查明细。' },
-    ];
-  }
   const count = predicate => students.filter(predicate).length;
   return [{
     source: '本次批量核查（匿名汇总）',
@@ -62,12 +50,13 @@ function reviewEvidence(result, role, selectedPlan) {
 const chatPrefix = 'siyuan-chat-v1:';
 const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-');
 
-export function mountAssistant({ getPlans, getResult, openAssistant }) {
+export function mountAssistant({ getPlans, getResult, getStudentImport, openAssistant }) {
   let role = 'teacher';
   let pending;
   let thread;
   let managing;
   let auditRevision = newId();
+  let useStudentContext = true;
   const conversations = new Map();
   const drafts = new Map();
   let ready = false;
@@ -78,6 +67,7 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
   const send = $('aiSend');
   const code = $('aiCode');
   const model = $('aiModel');
+  const includeControl = $('aiInclude');
   const message = (text, error = false) => {
     status.hidden = !text;
     status.classList.toggle('error', error);
@@ -108,14 +98,33 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
     }
   }
 
+  function studentData() {
+    if (role !== 'student') return null;
+    const imported = getStudentImport();
+    const review = getResult()?.students[0];
+    if (!review) return imported;
+    const sameStudent = imported?.sid === review.sid;
+    return { review, record: (sameStudent && imported.record) || review,
+      schedules: sameStudent ? imported.schedules : new Map() };
+  }
+
+  function matchedPlan(data) {
+    return data?.record ? getPlans().get(planKey(data.record.cohort, data.record.major)) : undefined;
+  }
+
   function refresh() {
     const preferred = selector.value;
-    selector.replaceChildren(new Option('通用问答', ''));
+    const data = studentData();
+    const automaticPlan = useStudentContext && matchedPlan(data);
+    selector.replaceChildren(new Option(automaticPlan ? '自动匹配培养方案' : '通用问答', ''));
     for (const [key, plan] of getPlans()) selector.add(new Option(planLabel(plan), key));
     selector.value = getPlans().has(preferred) ? preferred : '';
-    const result = getResult();
-    $('aiIncludeLabel').hidden = !result?.students.length;
-    if ($('aiIncludeLabel').hidden) $('aiInclude').checked = false;
+    const student = role === 'student';
+    const showSummary = student ? hasStudentEvidence(data) : Boolean(getResult()?.students.length);
+    $('aiIncludeLabel').hidden = !showSummary;
+    $('aiIncludeText').textContent = student ? '使用匿名修读摘要' : '附上本次匿名审查摘要';
+    if (student) includeControl.checked = showSummary && useStudentContext;
+    else if (!showSummary) includeControl.checked = false;
   }
 
   function updatePending() {
@@ -144,7 +153,9 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
   function save(chat) {
     conversations.set(chat.id, chat);
     try {
-      localStorage.setItem(storageKey(chat), JSON.stringify(chat));
+      const turns = chat.turns.map(({ personalRefCount, ...turn }) => personalRefCount
+        ? { ...turn, refs: turn.refs.slice(personalRefCount) } : turn);
+      localStorage.setItem(storageKey(chat), JSON.stringify({ ...chat, turns }));
       return true;
     } catch {
       return false;
@@ -199,7 +210,7 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
     selectConversation();
     $('aiHeading').textContent = role === 'student' ? 'AI 修读助手' : 'AI 审查助手';
     $('aiIntro').textContent = role === 'student' ? '询问培养方案、修读缺口和接下来该核对什么。' : '解读规则和批量审查结果，梳理待复核事项。';
-    $('aiInclude').checked = false;
+    includeControl.checked = false;
     question.placeholder = '例如，' + (role === 'student' ? '毕业设计在修会怎样？' : '推免审查的截止学期怎么选？');
     $('aiIdeas').replaceChildren(...ideas[role].map(text => {
       const button = document.createElement('button');
@@ -286,6 +297,9 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
   model.addEventListener('change', () => {
     try { sessionStorage.setItem('siyuan-ai-model', model.value); } catch {}
   });
+  includeControl.addEventListener('change', () => {
+    if (role === 'student') { useStudentContext = includeControl.checked; refresh(); }
+  });
   $('aiForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (pending || !ready) return;
@@ -294,19 +308,23 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
       message('请填写问题，并移除姓名、学号和联系方式等个人信息。', true);
       return;
     }
-    const plan = getPlans().get(selector.value);
     const result = getResult();
-    const include = $('aiInclude').checked && result;
-    const context = JSON.stringify([selector.value, include ? auditRevision : '']);
+    const data = studentData();
+    const personalRefs = includeControl.checked && role === 'student' ? studentEvidence(data, prompt) : [];
+    const plan = getPlans().get(selector.value) || (personalRefs.length ? matchedPlan(data) : undefined);
+    const batch = includeControl.checked && role === 'teacher' && result;
+    const context = JSON.stringify([plan ? planKey(plan.cohort_year, plan.major) : '',
+      batch || personalRefs.length ? auditRevision : '', Boolean(personalRefs.length && data?.review)]);
     const history = [];
     for (const turn of thread.turns.slice(-3).reverse()) {
       if (turn.context !== context) break;
       history.unshift({ question: turn.question, answer: turn.answer.slice(0, 1000) });
     }
     const refs = [
-      ...(include ? reviewEvidence(result, role, plan) : []),
+      ...personalRefs,
+      ...(batch ? reviewEvidence(result, plan) : []),
       ...evidenceFor(plan, prompt),
-    ];
+    ].slice(0, 11);
     const controller = new AbortController();
     const chat = thread;
     const selectedModel = model.value;
@@ -332,7 +350,7 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
         try { sessionStorage.setItem('siyuan-demo-access', code.value.trim()); } catch {}
       }
       if (!chat.title) chat.title = prompt.replace(/\s+/g, ' ').slice(0, 60);
-      chat.turns.push({ question: prompt, answer: outcome.answer, refs, context });
+      chat.turns.push({ question: prompt, answer: outcome.answer, refs, context, personalRefCount: personalRefs.length });
       chat.updated = Date.now();
       const saved = save(chat);
       renderConversations();
@@ -351,5 +369,5 @@ export function mountAssistant({ getPlans, getResult, openAssistant }) {
     }
   });
   void loadSettings();
-  return { refresh, setRole, clearContext() { auditRevision = newId(); $('aiInclude').checked = false; refresh(); } };
+  return { refresh, setRole, clearContext() { auditRevision = newId(); includeControl.checked = false; refresh(); } };
 }

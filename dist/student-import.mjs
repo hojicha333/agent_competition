@@ -1,6 +1,6 @@
 import { passed } from './engine.mjs';
 import { normalize } from './rule-schema.mjs';
-import { compareAuditTerms, parseAuditTerm } from './terms.mjs';
+import { compareAuditTerms, defaultAuditTerm, parseAuditTerm } from './terms.mjs';
 
 export const STUDENT_IMPORT_LIMIT = 2 * 1024 * 1024;
 const fail = () => { throw new Error('导入文件格式无效，请从最新版思源智审 Edge 扩展重新读取。'); };
@@ -111,4 +111,21 @@ export function reconcileSchedule(record, schedule) {
   }
   return { courses: details, supplements: [...additions.values()].flat().length, record: record && { ...record,
     sections: record.sections.map(section => ({ ...section, courses: [...section.courses, ...(additions.get(section) || [])] })) } };
+}
+
+export function creditGap(row) {
+  return Math.max(0, Math.round((row.required - row.earned - row.waived) * 100) / 100);
+}
+
+export function currentStudy(data, term = defaultAuditTerm()) {
+  const schedule = data?.schedules.get(term);
+  const comparison = reconcileSchedule(data?.record, schedule);
+  const official = (data?.record?.sections || []).flatMap(section => section.courses)
+    .filter(course => course.remark.includes('在修') && termKey(course) === term);
+  const pending = new Map(official.map(course => [normalize(course.name), { name: course.name, state: '在修', note: '修业记录' }]));
+  for (const [name, details] of comparison.courses) {
+    if (details.state === '已有当期成绩') { pending.delete(name); continue; }
+    pending.set(name, { ...details, name: schedule.meetings.find(meeting => normalize(meeting.name) === name)?.name || name });
+  }
+  return { term, hasSchedule: Boolean(schedule), supplements: comparison.supplements, courses: [...pending.values()] };
 }
