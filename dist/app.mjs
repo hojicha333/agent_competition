@@ -8,6 +8,7 @@ import { mountAssistant } from './assistant.mjs';
 import { mountWorkspace } from './workspace.mjs';
 import { STUDENT_IMPORT_LIMIT, mergeStudentImports, parseStudentImport, reconcileSchedule } from './student-import.mjs';
 import { renderStudentOverview, renderStudentSchedule } from './student-view.mjs';
+import { extractCurrentPage } from './edge-extension/extract.js';
 
 const $ = id => document.getElementById(id);
 const mb = 1024 ** 2;
@@ -36,7 +37,7 @@ function isGraduation() {
 function updateControls() {
   const controls = [
     'choosePlan', 'chooseRecords', 'clearRecords',
-    'chooseStudentImport', 'clearStudentImport',
+    'chooseStudentImport', 'clearStudentImport', 'openPortalPaste',
     'recordsInput', 'planInput', 'planYear', 'planMajor', 'planConfirmed', 'discardPlan',
   ];
   for (const id of controls) $(id).disabled = state.busy;
@@ -258,6 +259,8 @@ function refreshStudentImport() {
   }
   $('studentImportState').textContent = web ? `${web.record ? '已导入修业记录' : '待导入修业记录'} · ${web.schedules.size} 个学期课表`
     : '导入修业记录和本学期课表，查看学分缺口和重修状态。';
+  $('pasteStudyState').textContent = web?.record ? '已导入' : '待导入';
+  $('pasteScheduleState').textContent = web?.schedules.size ? `已导入 ${web.schedules.size} 个学期` : '先查询学期，再切到「列表」';
   if (student) {
     $('auditHeading').textContent = web?.record ? '按培养方案自查' : '个人自查';
     $('auditIntro').textContent = web?.record ? '导入对应年级和专业的培养方案后，可以核对课程、模块和专项要求。'
@@ -523,6 +526,23 @@ $('recordsInput').addEventListener('change', event => {
   setRecords(files);
 });
 $('clearRecords').addEventListener('click', () => setRecords([]));
+$('openPortalPaste').addEventListener('click', () => {
+  status('portalPasteStatus', '');
+  $('portalPasteArea').value = '';
+  $('portalPasteDialog').showModal();
+});
+$('portalPasteArea').addEventListener('paste', event => {
+  event.preventDefault();
+  event.currentTarget.value = '';
+  try {
+    const markup = event.clipboardData?.getData('text/html');
+    if (!markup) throw new Error('请直接复制浏览器里的教务网页，再粘贴到这里。');
+    if (markup.length > 12 * 1024 * 1024) throw new Error('复制内容过大，请确认只复制了当前教务页面。');
+    const { sid, record, schedule } = extractCurrentPage(markup);
+    importStudent(JSON.stringify({ kind: 'siyuan-student-import', version: 1, sid, record, schedules: schedule ? [schedule] : [] }));
+    status('portalPasteStatus', record ? '修业记录已导入，可以继续粘贴课表。' : `已导入 ${auditTermLabel(schedule.term)}课表。`);
+  } catch (error) { status('portalPasteStatus', error.message, true); }
+});
 $('chooseStudentImport').addEventListener('click', () => $('studentImportFile').click());
 $('studentImportFile').addEventListener('change', async event => {
   const [file] = event.target.files;

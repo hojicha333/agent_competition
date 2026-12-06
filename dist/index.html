@@ -82,11 +82,12 @@
           <section class="student-import" id="studentImportPanel" hidden aria-labelledby="studentImportHeading">
             <div class="student-section-heading">
               <div><h2 id="studentImportHeading">我的修读</h2><p id="studentImportState">导入修业记录和本学期课表，查看学分缺口和重修状态。</p></div>
-              <button class="button outline" type="button" id="chooseStudentImport">导入文件</button>
+              <button class="button primary" type="button" id="openPortalPaste">导入 i.sjtu</button>
             </div>
             <input id="studentImportFile" type="file" accept=".json,application/json" hidden>
             <p class="notice" id="studentImportStatus" role="status" hidden></p>
-            <details id="studentImportHelp"><summary>从 i.sjtu 导入</summary>
+            <details id="studentImportHelp"><summary>其他导入方式</summary>
+              <p><button class="text-button" type="button" id="chooseStudentImport">导入 JSON 文件</button></p>
               <ol>
                 <li><button class="text-button" type="button" id="downloadEdgeImport">下载 Edge 扩展</button>并解压。在 Edge 扩展管理打开开发人员模式，点「加载已解压的扩展」，选解压出的文件夹。</li>
                 <li>在 Edge 登录后打开<a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" target="_blank" rel="noopener noreferrer">修业记录</a>，点扩展的「读取当前教务页面」。</li>
@@ -172,6 +173,20 @@
       </main>
     </div>
   </div>
+  <dialog class="portal-paste-dialog" id="portalPasteDialog" aria-labelledby="portalPasteTitle">
+    <div class="dialog-top"><h2 id="portalPasteTitle">导入 i.sjtu</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭导入窗口">×</button></div>
+    <div class="dialog-body">
+      <p>在教务页加载出数据后，全选并复制网页，再回到这里粘贴。</p>
+      <div class="portal-paste-sources">
+        <a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" target="_blank" rel="noopener noreferrer"><strong>修业记录 ↗</strong><span id="pasteStudyState">待导入</span></a>
+        <a href="https://i.sjtu.edu.cn/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&amp;layout=default" target="_blank" rel="noopener noreferrer"><strong>个人课表 ↗</strong><span id="pasteScheduleState">先查询学期，再切到「列表」</span></a>
+      </div>
+      <label for="portalPasteArea">粘贴网页<textarea id="portalPasteArea" rows="2" placeholder="点这里粘贴 · Ctrl+V / ⌘V" spellcheck="false" autofocus></textarea></label>
+      <p class="hint">Windows 全选、复制用 Ctrl+A、Ctrl+C。Mac 用 ⌘A、⌘C。资料在浏览器内处理。</p>
+      <p class="notice" id="portalPasteStatus" role="status" hidden></p>
+      <div class="dialog-actions"><button class="button outline" type="button" data-close-dialog>完成</button></div>
+    </div>
+  </dialog>
   <dialog class="compact-dialog" id="loginDialog" aria-labelledby="loginTitle">
     <div class="dialog-top"><h2 id="loginTitle">用户登录</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭登录窗口">×</button></div>
     <div class="dialog-body"><p>当前为访客模式。交大 jAccount 登录将在获批后开放。</p><div class="dialog-actions"><button class="button outline" type="button" disabled>使用 jAccount 登录</button></div></div>

@@ -182,6 +182,13 @@ dialog { background: var(--white); border-radius: 4px; }
 .student-import details, .student-import .notice { margin-top: 10px; }
 .student-import ol { padding-inline-start: 24px; line-height: 1.8; }
 .student-import a { margin-inline: .2em; }
+.portal-paste-dialog { width: min(510px, calc(100% - 28px)); border-radius: 12px; }
+.portal-paste-dialog .dialog-body > * + * { margin-top: 12px; }
+.portal-paste-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.portal-paste-sources a { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
+.portal-paste-sources a:hover { background: var(--tint); }
+.portal-paste-sources span { color: var(--muted); font-size: 12px; }
+#portalPasteArea { height: 66px; min-height: 66px; resize: none; border-style: dashed; font-size: 16px; }
 #studentOverview { margin-bottom: 24px; }
 .student-summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: clamp(17px, 4vw, 30px); background: var(--tint); border-radius: 15px; }
 .student-summary h2 { font: 700 clamp(27px, 4vw, 37px)/1.2 var(--serif); margin-block: 5px 8px; }
