@@ -1,7 +1,13 @@
 const { createHash, timingSafeEqual } = require('node:crypto');
 
 const MODEL_ENDPOINT = 'https://models.sjtu.edu.cn/api/v1/chat/completions';
-const MODELS = new Set(['deepseek-chat', 'deepseek-reasoner', 'qwen', 'qwen3.8-27b']);
+const MODELS = [
+  { id: 'deepseek-chat', label: 'DeepSeek V4 Flash（对话）' },
+  { id: 'deepseek-reasoner', label: 'DeepSeek V4 Flash（推理）' },
+  { id: 'qwen3.8-27b', label: 'Qwen3.8-27B' },
+];
+const modelIds = new Set(MODELS.map(model => model.id));
+const normalizeModel = model => model === 'qwen' ? 'qwen3.8-27b' : model;
 const PRIVATE_PATTERN = /\d{8,}|\b1[3-9](?:[ -]?\d){9}\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const ROLE_PROMPTS = {
   student: '你是学生修读助手。帮助学生理解培养方案和程序已给出的个人核查摘要，建议下一步核对哪些课程或模块。不要自行计算学分或推断选课资格。',
@@ -22,16 +28,23 @@ const fingerprint = value => createHash('sha256').update(value).digest();
 
 module.exports = async function ask(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  const requireAccessCode = process.env.SIYUAN_AI_ACCESS_MODE !== 'network';
+  const configuredModel = normalizeModel(process.env.SIYUAN_AI_MODEL);
+  const defaultModel = modelIds.has(configuredModel) ? configuredModel : 'deepseek-chat';
+  if (req.method === 'GET') return res.status(200).json({ models: MODELS, defaultModel, requireAccessCode });
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ error: '请从网站发送问题。' });
   }
   const apiKey = process.env.SJTU_API_KEY?.trim();
   const accessCode = process.env.SIYUAN_AI_ACCESS_CODE?.trim();
-  if (!apiKey || !accessCode) return res.status(503).json({ error: 'AI 问答暂未配置。' });
-  const supplied = req.headers.authorization?.match(/^Bearer (.{1,128})$/)?.[1] || '';
-  if (!timingSafeEqual(fingerprint(supplied), fingerprint(accessCode))) {
-    return res.status(401).json({ error: 'AI 演示口令不正确。' });
+  if (!apiKey || (requireAccessCode && !accessCode)) return res.status(503).json({ error: 'AI 问答暂未配置。' });
+  if (requireAccessCode) {
+    const supplied = req.headers.authorization?.match(/^Bearer (.{1,128})$/)?.[1] || '';
+    if (!timingSafeEqual(fingerprint(supplied), fingerprint(accessCode))) {
+      return res.status(401).json({ error: 'AI 演示口令不正确。' });
+    }
   }
   let body;
   try {
@@ -46,6 +59,8 @@ module.exports = async function ask(req, res) {
   if (!question || PRIVATE_PATTERN.test(question)) {
     return res.status(400).json({ error: '请填写问题并移除学号、电话号码或电子邮件。' });
   }
+  const model = body.model === undefined ? defaultModel : normalizeModel(body.model);
+  if (!modelIds.has(model)) return res.status(400).json({ error: '请选择列表中的交大模型。' });
   const refs = (Array.isArray(body.refs) ? body.refs : []).slice(0, 11).map((ref, index) => ({
     number: index + 1, source: clip(ref?.source, 110), text: clip(ref?.text, 1000),
   })).filter(ref => ref.text && !PRIVATE_PATTERN.test(ref.text) && !PRIVATE_PATTERN.test(ref.source));
@@ -58,15 +73,16 @@ module.exports = async function ask(req, res) {
     res.setHeader('Retry-After', '15');
     return res.status(429).json({ error: '当前问答较多，请稍后再试。' });
   }
-  const model = MODELS.has(process.env.SIYUAN_AI_MODEL) ? process.env.SIYUAN_AI_MODEL : 'deepseek-chat';
+  const reasoning = model === 'deepseek-reasoner';
+  const chat = model === 'deepseek-chat';
   requests.push(now);
   active++;
   try {
     const response = await fetch(MODEL_ENDPOINT, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25_000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(chat ? 25_000 : 52_000),
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
       body: JSON.stringify({
-        model, stream: false, max_tokens: model === 'deepseek-reasoner' ? 1350 : 700,
+        model, stream: false, max_tokens: reasoning ? 2800 : chat ? 700 : 1600,
         messages: [{ role: 'system', content: ROLE_PROMPTS[body.role] + '\n' + RULES },
           { role: 'user', content: JSON.stringify({
             question, conversation: previous,
@@ -82,7 +98,7 @@ module.exports = async function ask(req, res) {
     const payload = await response.json();
     const answer = clip(payload.choices?.[0]?.message?.content, 4000);
     if (!answer) return res.status(502).json({ error: '模型没有返回可用答案，请调整问题后重试。' });
-    return res.status(200).json({ answer });
+    return res.status(200).json({ answer, model });
   } catch (error) {
     console.error('SJTU model request failed', error.name);
     return res.status(502).json({ error: '连接交大模型失败或等待超时，请稍后再试。' });

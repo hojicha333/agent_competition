@@ -62,17 +62,43 @@ export function mountAssistant({ getPlans, getResult }) {
   let role = 'teacher';
   let pending;
   let history = [];
+  let ready = false;
+  let requireAccessCode = true;
   const question = $('aiQuestion');
   const selector = $('aiPlan');
   const status = $('aiStatus');
   const send = $('aiSend');
   const code = $('aiCode');
-  try { code.value = sessionStorage.getItem('siyuan-demo-access') || ''; } catch {}
+  const model = $('aiModel');
   const message = (text, error = false) => {
     status.hidden = !text;
     status.classList.toggle('error', error);
     status.textContent = text;
   };
+
+  async function loadSettings() {
+    try {
+      const response = await fetch('/api/ask', { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('AI settings unavailable');
+      const settings = await response.json();
+      model.replaceChildren(...settings.models.map(item => new Option(item.label, item.id)));
+      model.value = settings.defaultModel;
+      requireAccessCode = settings.requireAccessCode !== false;
+      try {
+        const savedModel = sessionStorage.getItem('siyuan-ai-model');
+        if ([...model.options].some(option => option.value === savedModel)) model.value = savedModel;
+        if (requireAccessCode) code.value = sessionStorage.getItem('siyuan-demo-access') || '';
+      } catch {}
+      $('aiCodeLabel').hidden = !requireAccessCode;
+      code.disabled = !requireAccessCode;
+      code.required = requireAccessCode;
+      ready = true;
+      model.disabled = false;
+      send.disabled = false;
+    } catch {
+      message('暂时无法加载交大模型，请刷新后重试。', true);
+    }
+  }
 
   function refresh() {
     const preferred = selector.value;
@@ -87,7 +113,7 @@ export function mountAssistant({ getPlans, getResult }) {
   function reset() {
     pending?.abort();
     pending = null;
-    send.disabled = false;
+    send.disabled = !ready;
     history = [];
     $('aiClear').hidden = true;
     $('aiHistory').replaceChildren();
@@ -138,11 +164,15 @@ export function mountAssistant({ getPlans, getResult }) {
   }
 
   $('aiClear').addEventListener('click', reset);
+  model.addEventListener('change', () => {
+    try { sessionStorage.setItem('siyuan-ai-model', model.value); } catch {}
+    reset();
+  });
   selector.addEventListener('change', reset);
   $('aiInclude').addEventListener('change', reset);
   $('aiForm').addEventListener('submit', async event => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !ready) return;
     const prompt = question.value.trim();
     if (!prompt || privatePattern.test(prompt)) {
       message('请填写问题，并移除姓名、学号和联系方式等个人信息。', true);
@@ -155,19 +185,22 @@ export function mountAssistant({ getPlans, getResult }) {
       ...evidenceFor(plan, prompt),
     ];
     const controller = new AbortController();
+    const selectedModel = model.value;
     pending = controller;
     send.disabled = true;
     message('正在向交大模型请求回答…');
     try {
       const response = await fetch('/api/ask', {
         method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + code.value.trim() },
-        body: JSON.stringify({ role, question: prompt, refs, history }),
+        headers: { 'Content-Type': 'application/json', ...(requireAccessCode ? { Authorization: 'Bearer ' + code.value.trim() } : {}) },
+        body: JSON.stringify({ role, model: selectedModel, question: prompt, refs, history }),
       });
       const outcome = await response.json().catch(() => ({}));
       if (!response.ok || typeof outcome.answer !== 'string') throw new Error(outcome.error || '问答服务暂不可用。');
       if (pending !== controller) return;
-      try { sessionStorage.setItem('siyuan-demo-access', code.value.trim()); } catch {}
+      if (requireAccessCode) {
+        try { sessionStorage.setItem('siyuan-demo-access', code.value.trim()); } catch {}
+      }
       history = [{ question: prompt, answer: outcome.answer.slice(0, 1000) }];
       addAnswer(prompt, outcome.answer, refs);
       question.value = '';
@@ -181,5 +214,6 @@ export function mountAssistant({ getPlans, getResult }) {
       }
     }
   });
+  void loadSettings();
   return { refresh, setRole, clearContext() { $('aiInclude').checked = false; reset(); refresh(); } };
 }

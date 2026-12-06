@@ -96,13 +96,14 @@
     <aside class="card assistant" id="assistant" aria-labelledby="aiHeading">
       <div class="card-heading"><div><h2 id="aiHeading">AI 审查助手</h2><p id="aiIntro">解读规则和批量审查结果，梳理待复核事项。</p></div></div>
       <form class="card-body" id="aiForm">
+        <label for="aiModel">使用模型<select id="aiModel" disabled><option value="deepseek-chat">DeepSeek V4 Flash（对话）</option></select></label>
         <label for="aiPlan">参考培养方案<select id="aiPlan"><option value="">通用问答</option></select></label>
         <div class="question-ideas" id="aiIdeas" aria-label="示例问题"></div>
         <label for="aiQuestion">问题<textarea id="aiQuestion" rows="3" maxlength="800" placeholder="例如，推免审查的截止学期怎么选？" required></textarea></label>
         <label class="acknowledge" id="aiIncludeLabel" hidden><input id="aiInclude" type="checkbox"> <span>附上本次匿名审查摘要</span></label>
-        <label for="aiCode">AI 演示口令<input id="aiCode" type="password" maxlength="128" autocomplete="off" required></label>
+        <label for="aiCode" id="aiCodeLabel" hidden>AI 演示口令<input id="aiCode" type="password" maxlength="128" autocomplete="off" disabled></label>
         <p class="hint">问答使用交大模型。请勿在问题中输入姓名、学号或联系方式。修业 PDF 仅在此浏览器处理。</p>
-        <div class="ai-actions"><button id="aiClear" type="button" class="text-button" hidden>清空对话</button><button id="aiSend" type="submit" class="button primary">发送问题 <span aria-hidden="true">↗</span></button></div>
+        <div class="ai-actions"><button id="aiClear" type="button" class="text-button" hidden>清空对话</button><button id="aiSend" type="submit" class="button primary" disabled>发送问题 <span aria-hidden="true">↗</span></button></div>
         <p class="notice" id="aiStatus" role="status" hidden></p>
         <div id="aiHistory" class="ai-history" aria-label="问答记录" aria-live="polite"></div>
       </form>
