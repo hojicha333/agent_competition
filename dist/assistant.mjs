@@ -1,4 +1,5 @@
 import { planLabel } from './rule-schema.mjs';
+import { renderAnswer } from './answer-markdown.mjs';
 
 const $ = id => document.getElementById(id);
 const privatePattern = /\d{8,}|\b1[3-9](?:[ -]?\d){9}\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
@@ -58,11 +59,17 @@ function reviewEvidence(result, role, selectedPlan) {
   }];
 }
 
-export function mountAssistant({ getPlans, getResult }) {
+const chatPrefix = 'siyuan-chat-v1:';
+const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-');
+
+export function mountAssistant({ getPlans, getResult, openAssistant }) {
   let role = 'teacher';
   let pending;
-  let answerFormatting;
-  let history = [];
+  let thread;
+  let managing;
+  let auditRevision = newId();
+  const conversations = new Map();
+  const drafts = new Map();
   let ready = false;
   let requireAccessCode = true;
   const question = $('aiQuestion');
@@ -95,7 +102,7 @@ export function mountAssistant({ getPlans, getResult }) {
       code.required = requireAccessCode;
       ready = true;
       model.disabled = false;
-      send.disabled = false;
+      send.disabled = !!pending;
     } catch {
       message('暂时无法加载交大模型，请刷新后重试。', true);
     }
@@ -111,20 +118,85 @@ export function mountAssistant({ getPlans, getResult }) {
     if ($('aiIncludeLabel').hidden) $('aiInclude').checked = false;
   }
 
-  function reset() {
-    pending?.abort();
-    pending = null;
-    send.disabled = !ready;
-    history = [];
-    $('aiClear').hidden = true;
-    $('aiHistory').replaceChildren();
-    message('');
+  function updatePending() {
+    send.disabled = !ready || !!pending;
+    if (pending) message(pending.chat === thread ? '正在向交大模型请求回答…' : '另一条对话正在等待回答。');
+  }
+
+  function storageKey(chat) {
+    return chatPrefix + chat.role + ':' + chat.id;
+  }
+
+  function loadConversations() {
+    try {
+      const prefix = chatPrefix + role + ':';
+      for (const key of Object.keys(localStorage).filter(key => key.startsWith(prefix))) {
+        try {
+          const chat = JSON.parse(localStorage.getItem(key));
+          if (chat.role === role && storageKey(chat) === key && Array.isArray(chat.turns) && !conversations.has(chat.id)) {
+            conversations.set(chat.id, chat);
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  function save(chat) {
+    conversations.set(chat.id, chat);
+    try {
+      localStorage.setItem(storageKey(chat), JSON.stringify(chat));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function renderConversations() {
+    const chats = [...conversations.values()].filter(chat => chat.role === role).sort((a, b) => b.updated - a.updated);
+    $('chatEmpty').hidden = chats.length > 0;
+    $('chatList').replaceChildren(...chats.map(chat => {
+      const item = document.createElement('li');
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'chat-select';
+      select.textContent = chat.title;
+      select.title = chat.title;
+      if (chat.id === thread.id) select.setAttribute('aria-current', 'true');
+      select.addEventListener('click', () => { selectConversation(chat); openAssistant(); });
+      const manage = document.createElement('button');
+      manage.type = 'button';
+      manage.className = 'chat-manage';
+      manage.textContent = '⋯';
+      manage.setAttribute('aria-label', '管理对话 ' + chat.title);
+      manage.addEventListener('click', () => {
+        managing = chat;
+        $('chatName').value = chat.title;
+        confirmDelete(false);
+        $('chatDialog').showModal();
+      });
+      item.append(select, manage);
+      return item;
+    }));
+  }
+
+  function selectConversation(chat = { id: newId(), role, title: '', turns: [], updated: 0 }) {
+    if (thread?.id === chat.id) return;
+    if (thread) {
+      if (question.value) drafts.set(thread.id, question.value);
+      else drafts.delete(thread.id);
+    }
+    thread = chat;
+    question.value = drafts.get(chat.id) || '';
+    if (ready) message('');
+    updatePending();
+    renderConversations();
+    renderHistory();
   }
 
   function setRole(value) {
     role = value;
-    question.value = '';
-    reset();
+    loadConversations();
+    selectConversation();
     $('aiHeading').textContent = role === 'student' ? 'AI 修读助手' : 'AI 审查助手';
     $('aiIntro').textContent = role === 'student' ? '询问培养方案、修读缺口和接下来该核对什么。' : '解读规则和批量审查结果，梳理待复核事项。';
     $('aiInclude').checked = false;
@@ -139,14 +211,14 @@ export function mountAssistant({ getPlans, getResult }) {
     refresh();
   }
 
-  function addAnswer(prompt, answer, refs, formatting) {
+  function renderTurn({ question: prompt, answer, refs }) {
     const entry = document.createElement('article');
     const title = document.createElement('h3');
     const body = document.createElement('div');
     title.textContent = prompt;
+    title.className = 'chat-question';
     body.className = 'answer';
-    if (formatting) formatting.renderAnswer(body, answer);
-    else body.textContent = answer;
+    renderAnswer(body, answer);
     entry.append(title, body);
     if (refs.length) {
       const details = document.createElement('details');
@@ -161,17 +233,59 @@ export function mountAssistant({ getPlans, getResult }) {
       details.append(summary, list);
       entry.append(details);
     }
-    $('aiHistory').prepend(entry);
-    $('aiClear').hidden = false;
+    return entry;
   }
 
-  $('aiClear').addEventListener('click', reset);
+  function renderHistory() {
+    $('chatWelcome').hidden = !!thread.turns.length;
+    $('aiHistory').replaceChildren(...thread.turns.map(renderTurn));
+    const scroll = $('chatScroll');
+    scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function confirmDelete(confirming) {
+    for (const id of ['chatName', 'chatDelete', 'chatSave']) $(id).hidden = confirming;
+    $('chatName').closest('label').hidden = confirming;
+    for (const id of ['chatDeletePrompt', 'chatCancelDelete', 'chatConfirmDelete']) $(id).hidden = !confirming;
+  }
+
+  $('newChat').addEventListener('click', () => { selectConversation(); openAssistant(); });
+  $('chatDelete').addEventListener('click', () => { confirmDelete(true); $('chatCancelDelete').focus(); });
+  $('chatCancelDelete').addEventListener('click', () => { confirmDelete(false); $('chatName').focus(); });
+  $('chatConfirmDelete').addEventListener('click', () => {
+    const chat = managing;
+    const active = thread.id === chat.id;
+    if (pending?.chat === chat) {
+      pending.controller.abort();
+      pending = null;
+      message('');
+      updatePending();
+    }
+    try { localStorage.removeItem(storageKey(chat)); } catch {}
+    conversations.delete(chat.id);
+    $('chatDialog').close();
+    if (active) {
+      question.value = '';
+      selectConversation();
+    } else renderConversations();
+    drafts.delete(chat.id);
+    $('newChat').focus();
+  });
+  $('chatManageForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const title = $('chatName').value.trim();
+    if (!title || $('chatSave').hidden) return;
+    managing.title = title;
+    const saved = save(managing);
+    $('chatDialog').close();
+    renderConversations();
+    $('newChat').focus();
+    if (!saved) message('浏览器存储不可用，新名称仅在此页面保留。', true);
+  });
+
   model.addEventListener('change', () => {
     try { sessionStorage.setItem('siyuan-ai-model', model.value); } catch {}
-    reset();
   });
-  selector.addEventListener('change', reset);
-  $('aiInclude').addEventListener('change', reset);
   $('aiForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (pending || !ready) return;
@@ -182,42 +296,60 @@ export function mountAssistant({ getPlans, getResult }) {
     }
     const plan = getPlans().get(selector.value);
     const result = getResult();
+    const include = $('aiInclude').checked && result;
+    const context = JSON.stringify([selector.value, include ? auditRevision : '']);
+    const history = [];
+    for (const turn of thread.turns.slice(-3).reverse()) {
+      if (turn.context !== context) break;
+      history.unshift({ question: turn.question, answer: turn.answer.slice(0, 1000) });
+    }
     const refs = [
-      ...($('aiInclude').checked && result ? reviewEvidence(result, role, plan) : []),
+      ...(include ? reviewEvidence(result, role, plan) : []),
       ...evidenceFor(plan, prompt),
     ];
     const controller = new AbortController();
+    const chat = thread;
     const selectedModel = model.value;
-    pending = controller;
-    send.disabled = true;
-    message('正在向交大模型请求回答…');
-    answerFormatting ??= import('./answer-markdown.mjs').catch(() => null);
+    const payload = { role, model: selectedModel, question: prompt, refs, history };
+    const encoder = new TextEncoder();
+    let body = JSON.stringify(payload);
+    while (history.length && encoder.encode(body).length > 30 * 1024) {
+      history.shift();
+      body = JSON.stringify(payload);
+    }
+    pending = { controller, chat };
+    updatePending();
     try {
       const response = await fetch('/api/ask', {
         method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', ...(requireAccessCode ? { Authorization: 'Bearer ' + code.value.trim() } : {}) },
-        body: JSON.stringify({ role, model: selectedModel, question: prompt, refs, history }),
+        body,
       });
       const outcome = await response.json().catch(() => ({}));
       if (!response.ok || typeof outcome.answer !== 'string') throw new Error(outcome.error || '问答服务暂不可用。');
-      const formatting = await answerFormatting;
-      if (pending !== controller) return;
+      if (pending?.controller !== controller) return;
       if (requireAccessCode) {
         try { sessionStorage.setItem('siyuan-demo-access', code.value.trim()); } catch {}
       }
-      history = [{ question: prompt, answer: outcome.answer.slice(0, 1000) }];
-      addAnswer(prompt, outcome.answer, refs, formatting);
-      question.value = '';
-      message('');
+      if (!chat.title) chat.title = prompt.replace(/\s+/g, ' ').slice(0, 60);
+      chat.turns.push({ question: prompt, answer: outcome.answer, refs, context });
+      chat.updated = Date.now();
+      const saved = save(chat);
+      renderConversations();
+      if (chat === thread) {
+        renderHistory();
+        if (question.value.trim() === prompt) question.value = '';
+      } else if (drafts.get(chat.id)?.trim() === prompt) drafts.delete(chat.id);
+      message(saved ? '' : '浏览器存储不可用，这条对话仅在此页面保留。', !saved);
     } catch (error) {
-      if (pending === controller) message(error.message || '连接失败，请稍后重试。', true);
+      if (pending?.controller === controller) message(error.message || '连接失败，请稍后重试。', true);
     } finally {
-      if (pending === controller) {
+      if (pending?.controller === controller) {
         pending = null;
-        send.disabled = false;
+        updatePending();
       }
     }
   });
   void loadSettings();
-  return { refresh, setRole, clearContext() { $('aiInclude').checked = false; reset(); refresh(); } };
+  return { refresh, setRole, clearContext() { auditRevision = newId(); $('aiInclude').checked = false; refresh(); } };
 }

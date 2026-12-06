@@ -5,6 +5,7 @@ import { readPdf } from './pdf-reader.mjs';
 import { describeUnmatched, graduationScope, recommendationScope, reviewStudent } from './review.mjs';
 import { auditTermLabel, auditTermOptions, defaultAuditTerm, FULL_AUDIT, parseAuditTerm } from './terms.mjs';
 import { mountAssistant } from './assistant.mjs';
+import { mountWorkspace } from './workspace.mjs';
 
 const $ = id => document.getElementById(id);
 const mb = 1024 ** 2;
@@ -13,7 +14,8 @@ const plans = new Map();
 const state = { busy: false, draft: null, records: [], result: null, deletePlanKey: null };
 let role = 'teacher';
 let teacherMode = 'recommendation';
-const assistant = mountAssistant({ getPlans: () => plans, getResult: () => state.result });
+const workspace = mountWorkspace();
+const assistant = mountAssistant({ getPlans: () => plans, getResult: () => state.result, openAssistant: workspace.openAssistant });
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
@@ -66,7 +68,7 @@ function updateMode() {
 
 function refreshPlans() {
   $('planEmpty').hidden = plans.size > 0;
-  $('studentPlanState').textContent = plans.size ? `本机已导入 ${plans.size} 份培养方案。` : '自查前请导入对应的培养方案。';
+  $('auditPlanState').textContent = plans.size ? `本机已导入 ${plans.size} 份培养方案。` : '审查前请导入对应的培养方案。';
   $('planList').hidden = !plans.size;
   $('planList').innerHTML = [...plans.entries()].map(([key, plan]) =>
     `<li><div><strong>${escape(planLabel(plan))}</strong><span class="hint">${escape(plan.source)}</span></div>
@@ -247,15 +249,13 @@ function setRole(nextRole) {
   for (const button of document.querySelectorAll('[data-role-mode]')) {
     button.setAttribute('aria-pressed', String(button.dataset.roleMode === role));
   }
-  $('planSection').hidden = student;
-  $('studentPlanPrompt').hidden = !student;
+  $('studentSample').hidden = !student;
+  $('studentPortal').hidden = !student;
+  $('teacherSample').hidden = student;
   $('auditModes').hidden = student;
   $('recordsInput').multiple = !student;
   $('auditForm').elements.mode.value = student ? 'graduation' : teacherMode;
-  $('workspaceTitle').textContent = student ? '我的学业与修读' : '学业审查工作台';
-  $('workspaceIntro').textContent = student ? '对照培养方案自查毕业要求，按建议学期整理还需确认的课程。'
-    : '按培养方案批量核查推免与毕业要求，逐条查看课程依据和待复核事项。';
-  $('workbenchLink').firstChild.textContent = student ? '开始个人自查 ' : '开始批量审查 ';
+  workspace.setRole(role);
   $('auditHeading').textContent = student ? '个人自查' : '学业审查';
   $('auditIntro').textContent = student ? '根据本人修业记录和已导入的培养方案，查看剩余要求。'
     : '按每名学生的入学年级和专业自动匹配方案。';
@@ -470,10 +470,6 @@ for (const button of document.querySelectorAll('[data-role-mode]')) {
     if (button.dataset.roleMode !== role) setRole(button.dataset.roleMode);
   });
 }
-$('managePlans').addEventListener('click', () => {
-  setRole('teacher');
-  $('choosePlan').focus();
-});
 for (const radio of document.querySelectorAll('[name="mode"]')) radio.addEventListener('change', updateMode);
 $('term').addEventListener('change', clearResult);
 $('auditForm').addEventListener('submit', runAudit);

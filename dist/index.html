@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="思源智审，面向学生和老师的学业核查、修读规划与培养方案问答工作台。">
   <title>思源智审 · 学业审查工作台</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -12,105 +12,161 @@
   <script type="module" src="./app.mjs"></script>
 </head>
 <body data-role="teacher">
-  <header class="topbar">
-    <div class="shell topbar-inner">
-      <a class="brand" href="./" aria-label="思源智审首页"><span class="brand-mark" aria-hidden="true"></span><span>思源智审</span></a>
+  <div class="app-layout">
+    <aside class="sidebar" id="sidebar" aria-label="工作台侧栏">
+      <div class="sidebar-heading">
+        <button class="brand" type="button" data-view="assistant"><span class="brand-mark" aria-hidden="true"></span>思源智审</button>
+        <button class="menu-button mobile-only" type="button" id="closeSidebar" aria-label="关闭侧栏">×</button>
+      </div>
       <nav class="role-nav" aria-label="工作台身份">
         <button type="button" data-role-mode="student" aria-pressed="false">学生端</button>
         <button type="button" data-role-mode="teacher" aria-pressed="true">老师端</button>
       </nav>
-      <button type="button" class="theme-button" id="themeToggle" aria-label="切换白天或黑夜模式"><span aria-hidden="true" id="themeIcon">◐</span><span id="themeLabel">夜间</span></button>
-    </div>
-  </header>
-  <main class="shell">
-    <div class="intro" id="top">
-      <div>
-        <p class="eyebrow">交我创 / 智能体创新大赛决赛</p>
-        <h1 id="workspaceTitle">学业审查工作台</h1>
-        <p id="workspaceIntro">按培养方案批量核查推免与毕业要求，逐条查看课程依据和待复核事项。</p>
-        <div class="hero-actions"><a class="button primary" href="#workbench" id="workbenchLink">开始批量审查 <span aria-hidden="true">↘</span></a><a class="text-button" href="#assistant">向 AI 提问 <span aria-hidden="true">↘</span></a></div>
+      <nav class="workspace-nav" id="workspaceNav" aria-label="功能导航">
+        <button type="button" data-view="assistant" aria-current="page">AI 助手</button>
+        <button type="button" data-view="plans">培养方案</button>
+        <button type="button" data-view="audit" id="auditNav">学业审查</button>
+      </nav>
+      <div class="sidebar-chats">
+        <button class="button outline" type="button" id="newChat">＋ 新建对话</button>
+        <h2 id="chatListLabel">最近对话</h2>
+        <p class="hint" id="chatEmpty">暂无对话</p>
+        <ul id="chatList" aria-labelledby="chatListLabel"></ul>
       </div>
-      <div class="hero-brand" role="img" aria-label="思源智审标志，由书本、对勾和水纹组成"></div>
-    </div>
-
-    <div class="workspace-grid" id="workbench">
-    <div class="workflow">
-      <section class="card" id="planSection" aria-labelledby="planHeading">
-        <div class="card-heading"><div><h2 id="planHeading">培养方案</h2><p>导入文字型 PDF，核对课程与模块后启用。</p></div></div>
-        <div class="card-body">
-          <div class="file-actions">
-            <button type="button" id="choosePlan" class="button outline">选择培养方案 PDF</button>
-            <a href="https://i.sjtu.edu.cn/jxzxjhgl/pyjhxxcx_cxPyjhxxIndex.html" target="_blank" rel="noopener noreferrer">打开 i.sjtu 选取方案 <span aria-hidden="true">↗</span></a>
-            <input id="planInput" type="file" accept=".pdf,application/pdf" hidden>
-          </div>
-          <p class="hint">在 i.sjtu 按年级、学院和专业选中方案，从预览保存 PDF 后导入。</p>
-          <p id="planStatus" class="notice" role="status" hidden></p>
-          <form id="planPreview" class="preview" hidden>
-            <p class="source" id="planSource"></p>
-            <div class="identity-fields">
-              <label for="planYear">入学年份<input id="planYear" type="number" min="1900" max="2200" required></label>
-              <label for="planMajor">专业（与修业记录一致）<input id="planMajor" type="text" maxlength="100" required></label>
+      <div class="sidebar-bottom">
+        <button type="button" class="sidebar-action" id="loginOpen"><span class="avatar" aria-hidden="true">访</span> 用户登录</button>
+        <button type="button" class="sidebar-action" id="settingsOpen"><span class="settings-mark" aria-hidden="true">⚙</span> 设置</button>
+      </div>
+    </aside>
+    <button type="button" class="sidebar-backdrop" tabindex="-1" id="sidebarBackdrop" aria-label="关闭侧栏" hidden></button>
+    <div class="workspace" id="workspace">
+      <header class="workspace-header">
+        <button type="button" class="menu-button mobile-only" id="openSidebar" aria-controls="sidebar" aria-expanded="false" aria-label="打开功能侧栏"><span class="menu-lines" aria-hidden="true"></span></button>
+        <h1 id="workspaceTitle" tabindex="-1">AI 助手</h1>
+      </header>
+      <main class="workspace-main" id="workspaceMain">
+        <div class="work-page" id="plansView" hidden>
+          <section class="card" id="planSection" aria-labelledby="planHeading">
+            <div class="card-heading"><div><h2 id="planHeading">培养方案</h2><p>导入文字型 PDF，核对课程与模块后启用。</p></div></div>
+            <div class="card-body">
+              <div class="file-actions">
+                <button type="button" id="choosePlan" class="button outline">选择培养方案 PDF</button>
+                <a href="https://i.sjtu.edu.cn/jxzxjhgl/pyjhxxcx_cxPyjhxxIndex.html" target="_blank" rel="noopener noreferrer">打开 i.sjtu 选取方案 <span aria-hidden="true">↗</span></a>
+                <input id="planInput" type="file" accept=".pdf,application/pdf" hidden>
+              </div>
+              <p class="hint">在 i.sjtu 按年级、学院和专业选中方案，从预览保存 PDF 后导入。</p>
+              <p id="planStatus" class="notice" role="status" hidden></p>
+              <form id="planPreview" class="preview" hidden>
+                <p class="source" id="planSource"></p>
+                <div class="identity-fields">
+                  <label for="planYear">入学年份<input id="planYear" type="number" min="1900" max="2200" required></label>
+                  <label for="planMajor">专业（与修业记录一致）<input id="planMajor" type="text" maxlength="100" required></label>
+                </div>
+                <p id="planSummary" class="preview-summary"></p>
+                <details><summary>查看识别的课程与规则原文</summary><div id="planEvidence"></div></details>
+                <label class="acknowledge"><input id="planConfirmed" type="checkbox" required> 我已核对课程、学分和原文，确认启用此方案。</label>
+                <div class="file-actions"><button class="button primary" type="submit">确认并启用</button><button type="button" id="discardPlan" class="button outline">取消导入</button></div>
+              </form>
+              <div class="plan-field">
+                <h3>已导入的培养方案</h3>
+                <p id="planEmpty" class="hint">请先手动导入至少一份培养方案。</p>
+                <ul id="planList" class="plan-list" hidden></ul>
+              </div>
             </div>
-            <p id="planSummary" class="preview-summary"></p>
-            <details><summary>查看识别的课程与规则原文</summary><div id="planEvidence"></div></details>
-            <label class="acknowledge"><input id="planConfirmed" type="checkbox" required> 我已核对课程、学分和原文，确认启用此方案。</label>
-            <div class="file-actions"><button class="button primary" type="submit">确认并启用</button><button type="button" id="discardPlan" class="button outline">取消导入</button></div>
-          </form>
-          <div class="plan-field">
-            <h3>已导入的培养方案</h3>
-            <p id="planEmpty" class="hint">请先手动导入至少一份培养方案。</p>
-            <ul id="planList" class="plan-list" hidden></ul>
+          </section>
+          <div class="sample-links"><a href="./demo/plan.pdf" download="工程示例培养方案.pdf">工程示例方案</a><a href="./demo/plan-design.pdf" download="设计示例培养方案.pdf">设计示例方案</a></div>
+        </div>
+
+        <div class="work-page" id="auditView" hidden>
+          <section class="card" aria-labelledby="auditHeading">
+            <div class="card-heading"><div><h2 id="auditHeading">学业审查</h2><p id="auditIntro">按每名学生的入学年级和专业自动匹配方案。</p></div></div>
+            <form id="auditForm" class="card-body">
+              <fieldset class="modes" id="auditModes"><legend class="visually-hidden">审查类型</legend>
+                <label><input type="radio" name="mode" value="recommendation" checked><span><strong>推免学业审查</strong><small>截至选定学期</small></span></label>
+                <label><input type="radio" name="mode" value="graduation"><span><strong>毕业预审</strong><small>核对全部培养要求</small></span></label>
+              </fieldset>
+              <p class="hint mode-hint" id="modeHint"></p>
+              <label id="termField" for="term">截止学期末<select id="term"></select></label>
+              <div class="file-actions student-upload">
+                <button id="chooseRecords" type="button" class="button outline">选择修业记录 PDF</button>
+                <button type="button" id="clearRecords" class="text-button" hidden>清除文件</button>
+                <a href="https://i.sjtu.edu.cn/xjyj/xsxyqk_ckXsXyxxHtmlView.html?gnmkdm=N551225&amp;layout=default" id="studentPortal" target="_blank" rel="noopener noreferrer" hidden>打开 i.sjtu 修业情况 ↗</a>
+                <input id="recordsInput" type="file" accept=".pdf,application/pdf" multiple hidden>
+              </div>
+              <p id="recordStatus" class="hint record-status" role="status">支持教务导出的文字型 PDF，可选择多个文件。</p>
+              <p class="hint"><span id="auditPlanState">审查前请导入对应的培养方案。</span> <button type="button" class="text-button" data-view="plans">管理培养方案</button></p>
+              <div class="audit-action"><button id="runBtn" class="button primary" type="submit" disabled>运行推免学业审查 <span aria-hidden="true">→</span></button></div>
+              <p id="auditStatus" class="notice" role="status" hidden></p>
+            </form>
+          </section>
+
+          <section class="card results" aria-labelledby="resultsHeading">
+            <div class="card-heading result-heading"><div><h2 id="resultsHeading" tabindex="-1">审查结果</h2><p id="resultContext">审查完成后可查看逐项依据。</p></div>
+            <button id="exportBtn" type="button" class="button outline" hidden>导出 Excel</button></div>
+            <div id="results" class="card-body" hidden></div>
+            <div id="studentPath" class="card-body student-path" hidden></div>
+            <p id="exportStatus" class="notice" role="status" hidden></p>
+          </section>
+          <div class="sample-links">
+            <a href="./demo/student.pdf" download="学生示例修业记录.pdf" id="studentSample" hidden>学生示例修业记录</a>
+            <a href="./demo/records.pdf" download="混合专业修业记录.pdf" id="teacherSample">批量示例修业记录</a>
+            <span>结果供人工复核，正式资格以学校和学院认定为准。</span>
           </div>
         </div>
-      </section>
 
-      <section class="card" aria-labelledby="auditHeading">
-        <div class="card-heading"><div><h2 id="auditHeading">学业审查</h2><p id="auditIntro">按每名学生的入学年级和专业自动匹配方案。</p></div></div>
-        <form id="auditForm" class="card-body">
-          <fieldset class="modes" id="auditModes"><legend class="visually-hidden">审查类型</legend>
-            <label><input type="radio" name="mode" value="recommendation" checked><span><strong>推免学业审查</strong><small>截至选定学期</small></span></label>
-            <label><input type="radio" name="mode" value="graduation"><span><strong>毕业预审</strong><small>核对全部培养要求</small></span></label>
-          </fieldset>
-          <p class="hint mode-hint" id="modeHint"></p>
-          <label id="termField" for="term">截止学期末<select id="term"></select></label>
-          <div class="file-actions student-upload">
-            <button id="chooseRecords" type="button" class="button outline">选择修业记录 PDF</button>
-            <button type="button" id="clearRecords" class="text-button" hidden>清除文件</button>
-            <input id="recordsInput" type="file" accept=".pdf,application/pdf" multiple hidden>
+        <section class="assistant-view" id="assistantView" aria-labelledby="workspaceTitle">
+          <div class="chat-scroll" id="chatScroll">
+            <div class="chat-welcome" id="chatWelcome">
+              <span class="hero-brand" role="img" aria-label="思源智审"></span>
+              <h2 id="aiHeading">AI 审查助手</h2>
+              <p id="aiIntro">解读培养方案和批量审查结果。</p>
+              <div class="question-ideas" id="aiIdeas" aria-label="示例问题"></div>
+            </div>
+            <div id="aiHistory" class="ai-history" role="log" aria-label="问答记录"></div>
           </div>
-          <p id="recordStatus" class="hint record-status" role="status">支持教务导出的文字型 PDF，可选择多个文件。</p>
-          <p id="studentPlanPrompt" class="hint" hidden><span id="studentPlanState">自查前请导入对应的培养方案。</span><button type="button" class="text-button" id="managePlans">管理培养方案 ↗</button></p>
-          <div class="audit-action"><button id="runBtn" class="button primary" type="submit" disabled>运行推免学业审查 <span aria-hidden="true">→</span></button></div>
-          <p id="auditStatus" class="notice" role="status" hidden></p>
-        </form>
-      </section>
+          <form class="chat-compose" id="aiForm">
+            <div class="composer-box">
+              <label class="visually-hidden" for="aiQuestion">问题</label>
+              <textarea id="aiQuestion" rows="2" maxlength="800" placeholder="输入你的学业问题" required></textarea>
+              <div class="composer-controls">
+                <label for="aiModel"><span class="visually-hidden">使用模型</span><select id="aiModel" disabled><option value="deepseek-chat">DeepSeek V4 Flash（对话）</option></select></label>
+                <label for="aiPlan"><span class="visually-hidden">参考培养方案</span><select id="aiPlan"><option value="">通用问答</option></select></label>
+                <button id="aiSend" type="submit" class="button primary" aria-label="发送问题" disabled>↑</button>
+              </div>
+              <label class="acknowledge composer-extra" id="aiIncludeLabel" hidden><input id="aiInclude" type="checkbox"> <span>附上本次匿名审查摘要</span></label>
+              <label class="composer-extra" for="aiCode" id="aiCodeLabel" hidden>AI 演示口令<input id="aiCode" type="password" maxlength="128" autocomplete="off" disabled></label>
+            </div>
+            <p class="notice" id="aiStatus" role="status" hidden></p>
+            <p class="hint chat-privacy">问答使用交大模型。请勿输入姓名、学号或联系方式。</p>
+          </form>
+        </section>
+      </main>
     </div>
-
-    <section class="card results" aria-labelledby="resultsHeading">
-      <div class="card-heading result-heading"><div><h2 id="resultsHeading" tabindex="-1">审查结果</h2><p id="resultContext">审查完成后可查看逐项依据。</p></div>
-      <button id="exportBtn" type="button" class="button outline" hidden>导出 Excel</button></div>
-      <div id="results" class="card-body" hidden></div>
-      <div id="studentPath" class="card-body student-path" hidden></div>
-      <p id="exportStatus" class="notice" role="status" hidden></p>
-    </section>
-    <aside class="card assistant" id="assistant" aria-labelledby="aiHeading">
-      <div class="card-heading"><div><h2 id="aiHeading">AI 审查助手</h2><p id="aiIntro">解读规则和批量审查结果，梳理待复核事项。</p></div></div>
-      <form class="card-body" id="aiForm">
-        <label for="aiModel">使用模型<select id="aiModel" disabled><option value="deepseek-chat">DeepSeek V4 Flash（对话）</option></select></label>
-        <label for="aiPlan">参考培养方案<select id="aiPlan"><option value="">通用问答</option></select></label>
-        <div class="question-ideas" id="aiIdeas" aria-label="示例问题"></div>
-        <label for="aiQuestion">问题<textarea id="aiQuestion" rows="3" maxlength="800" placeholder="例如，推免审查的截止学期怎么选？" required></textarea></label>
-        <label class="acknowledge" id="aiIncludeLabel" hidden><input id="aiInclude" type="checkbox"> <span>附上本次匿名审查摘要</span></label>
-        <label for="aiCode" id="aiCodeLabel" hidden>AI 演示口令<input id="aiCode" type="password" maxlength="128" autocomplete="off" disabled></label>
-        <p class="hint">问答使用交大模型。请勿在问题中输入姓名、学号或联系方式。修业 PDF 仅在此浏览器处理。</p>
-        <div class="ai-actions"><button id="aiClear" type="button" class="text-button" hidden>清空对话</button><button id="aiSend" type="submit" class="button primary" disabled>发送问题 <span aria-hidden="true">↗</span></button></div>
-        <p class="notice" id="aiStatus" role="status" hidden></p>
-        <div id="aiHistory" class="ai-history" aria-label="问答记录" aria-live="polite"></div>
-      </form>
-    </aside>
+  </div>
+  <dialog class="compact-dialog" id="loginDialog" aria-labelledby="loginTitle">
+    <div class="dialog-top"><h2 id="loginTitle">用户登录</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭登录窗口">×</button></div>
+    <div class="dialog-body"><p>当前为访客模式。交大 jAccount 登录将在获批后开放。</p><div class="dialog-actions"><button class="button outline" type="button" disabled>使用 jAccount 登录</button></div></div>
+  </dialog>
+  <dialog class="compact-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="dialog-top"><h2 id="settingsTitle">设置</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭设置窗口">×</button></div>
+    <div class="dialog-body">
+      <div class="setting-row"><strong>外观</strong><button type="button" class="button outline" id="themeToggle"><span id="themeIcon" aria-hidden="true">◐</span><span id="themeLabel">夜间</span></button></div>
+      <p class="hint">对话保存在此浏览器，学生端和老师端各自保存。</p>
     </div>
-    <footer><p>结果供人工复核，正式资格以学校和学院认定为准。</p><div><a href="./demo/plan.pdf" download="工程示例培养方案.pdf">工程示例方案</a><a href="./demo/plan-design.pdf" download="设计示例培养方案.pdf">设计示例方案</a><a href="./demo/student.pdf" download="学生示例修业记录.pdf">学生示例修业记录</a><a href="./demo/records.pdf" download="混合专业修业记录.pdf">批量修业记录</a></div></footer>
-  </main>
+  </dialog>
+  <dialog class="compact-dialog" id="chatDialog" aria-labelledby="chatDialogTitle">
+    <div class="dialog-top"><h2 id="chatDialogTitle">管理对话</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭对话管理">×</button></div>
+    <form class="dialog-body" id="chatManageForm">
+      <label for="chatName">对话名称<input id="chatName" type="text" maxlength="60" required autofocus></label>
+      <p id="chatDeletePrompt" hidden>确定删除这条对话？</p>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" id="chatDelete">删除对话</button>
+        <button type="button" class="button outline" id="chatCancelDelete" hidden>取消删除</button>
+        <button class="button primary" type="submit" id="chatSave">保存名称</button>
+        <button type="button" class="button danger" id="chatConfirmDelete" hidden>确认删除</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="detailDialog" aria-labelledby="detailTitle">
     <div class="dialog-top"><div><h2 id="detailTitle"></h2><p id="detailMeta" class="hint"></p></div><button class="icon-button" type="button" aria-label="关闭审查明细">×</button></div>
     <div id="detailBody" class="dialog-body"></div>

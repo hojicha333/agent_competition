@@ -64,7 +64,7 @@ module.exports = async function ask(req, res) {
   const refs = (Array.isArray(body.refs) ? body.refs : []).slice(0, 11).map((ref, index) => ({
     number: index + 1, source: clip(ref?.source, 110), text: clip(ref?.text, 1000),
   })).filter(ref => ref.text && !PRIVATE_PATTERN.test(ref.text) && !PRIVATE_PATTERN.test(ref.source));
-  const previous = (Array.isArray(body.history) ? body.history : []).slice(-1).map(turn => ({
+  const previous = (Array.isArray(body.history) ? body.history : []).slice(-3).map(turn => ({
     question: clip(turn?.question, 800), answer: clip(turn?.answer, 1000),
   })).filter(turn => turn.question && turn.answer && !PRIVATE_PATTERN.test(turn.question) && !PRIVATE_PATTERN.test(turn.answer));
   const now = Date.now();
