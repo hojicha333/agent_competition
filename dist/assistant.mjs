@@ -61,6 +61,7 @@ function reviewEvidence(result, role, selectedPlan) {
 export function mountAssistant({ getPlans, getResult }) {
   let role = 'teacher';
   let pending;
+  let answerFormatting;
   let history = [];
   let ready = false;
   let requireAccessCode = true;
@@ -138,13 +139,14 @@ export function mountAssistant({ getPlans, getResult }) {
     refresh();
   }
 
-  function addAnswer(prompt, answer, refs) {
+  function addAnswer(prompt, answer, refs, formatting) {
     const entry = document.createElement('article');
     const title = document.createElement('h3');
-    const body = document.createElement('p');
+    const body = document.createElement('div');
     title.textContent = prompt;
     body.className = 'answer';
-    body.textContent = answer;
+    if (formatting) formatting.renderAnswer(body, answer);
+    else body.textContent = answer;
     entry.append(title, body);
     if (refs.length) {
       const details = document.createElement('details');
@@ -189,6 +191,7 @@ export function mountAssistant({ getPlans, getResult }) {
     pending = controller;
     send.disabled = true;
     message('正在向交大模型请求回答…');
+    answerFormatting ??= import('./answer-markdown.mjs').catch(() => null);
     try {
       const response = await fetch('/api/ask', {
         method: 'POST', signal: controller.signal,
@@ -197,12 +200,13 @@ export function mountAssistant({ getPlans, getResult }) {
       });
       const outcome = await response.json().catch(() => ({}));
       if (!response.ok || typeof outcome.answer !== 'string') throw new Error(outcome.error || '问答服务暂不可用。');
+      const formatting = await answerFormatting;
       if (pending !== controller) return;
       if (requireAccessCode) {
         try { sessionStorage.setItem('siyuan-demo-access', code.value.trim()); } catch {}
       }
       history = [{ question: prompt, answer: outcome.answer.slice(0, 1000) }];
-      addAnswer(prompt, outcome.answer, refs);
+      addAnswer(prompt, outcome.answer, refs, formatting);
       question.value = '';
       message('');
     } catch (error) {

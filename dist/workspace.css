@@ -109,7 +109,23 @@ dialog { background: var(--white); border-radius: 4px; }
 .ai-actions { display: flex; justify-content: flex-end; gap: 12px; }
 .ai-history:empty { display: none; }
 .ai-history article { border-top: 1px solid var(--line); margin-top: 15px; padding-top: 12px; overflow-wrap: anywhere; }
-.ai-history .answer { margin-top: 7px; white-space: pre-wrap; font-size: 14px; }
+.ai-history .answer { margin-top: 7px; line-height: 1.65; font-size: 14px; overflow-wrap: anywhere; }
+.ai-history .answer:not(.markdown) { white-space: pre-wrap; }
+.ai-history .answer :is(p, ul, ol, blockquote, .answer-scroll) { margin: .65em 0; }
+.ai-history .answer > :first-child { margin-block-start: 0; }
+.ai-history .answer > :last-child { margin-block-end: 0; }
+.ai-history .answer :is(ul, ol) { padding-inline-start: 1.6em; font-size: inherit; }
+.ai-history .answer li + li { margin-block-start: .25em; }
+.ai-history .answer li > p { margin: .3em 0; }
+.ai-history .answer :is(h1, h2, h3, h4, h5, h6) { margin: .9em 0 .35em; font-family: inherit; font-size: 1.12em; font-weight: 700; line-height: 1.4; letter-spacing: normal; }
+.ai-history .answer blockquote { border-inline-start: 3px solid var(--accent); background: var(--soft); padding: .2em .75em; }
+.ai-history .answer hr { border: 0; border-block-start: 1px solid var(--line); margin: .85em 0; }
+.ai-history .answer code { font-family: "Cascadia Code", Consolas, monospace; font-size: .94em; }
+.ai-history .answer :not(pre) > code { background: var(--soft); border-radius: 3px; padding: .08em .25em; }
+.ai-history .answer-scroll { max-inline-size: 100%; overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid var(--line); }
+.ai-history .answer pre { margin: 0; padding: .7em .85em; background: var(--soft); white-space: pre; overflow-wrap: normal; }
+.ai-history .answer table { inline-size: max-content; min-inline-size: 100%; font-size: inherit; }
+.ai-history .answer :is(th, td) { min-inline-size: 8ch; padding: .4em .65em; vertical-align: top; white-space: normal; }
 .ai-history ol { padding-left: 23px; margin: 8px 0 0; font-size: 12px; }
 .ai-history details { margin-top: 9px; }
 .student-path { border-top: 1px solid var(--line); }
